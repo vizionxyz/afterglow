@@ -4,7 +4,9 @@
 
 Afterglow is a free music player for Windows. It plays your own files, your Spotify library or whatever else your PC is playing, and turns it into waveforms, visuals and light.
 
-![Afterglow with the Star Atlas skin](docs/img/star-atlas.jpg)
+<p align="center"><a href="https://vizionxyz.github.io/afterglow/#watch"><img src="docs/img/icarus.webp" alt="Afterglow playing Icarus by oblivian, changing skins with the beat"></a></p>
+
+<p align="center"><a href="https://vizionxyz.github.io/afterglow/#watch"><b>Watch it with sound</b></a><br>Icarus by oblivian, on the Daycore preset</p>
 
 ## What it does
 
