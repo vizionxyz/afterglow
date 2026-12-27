@@ -8,7 +8,7 @@ Afterglow is a free music player for Windows. It plays your own files, your Spot
 
 ## What it does
 
-- **Skins.** More than 80, and each one changes the colors, the buttons, the waveform and the background. You can also make your own.
+- **Skins.** Nearly 300, and each one changes the colors, the buttons, the waveform and the background. You can also make your own.
 - **Visuals.** Layer them, add trails, fill them with emoji, or play award-winning AMVs in time with the song.
 - **Galaxy.** Your songs become stars, grouped by how they feel. Click one and drift through songs that mix well with it.
 - **Clips.** Record a tall, square or wide video that looks like the app, ready to post.
