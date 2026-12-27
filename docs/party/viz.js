@@ -267,6 +267,12 @@ float g=dot(c,vec3(.3,.59,.11));c=max(mix(vec3(g),c,v1.x),0.)*v1.y;float M=max(c
 float h=v1.z;if(abs(h)>.001){vec3 k=vec3(.57735);c=clamp(c*cos(h)+cross(k,c)*sin(h)+k*dot(k,c)*(1.-cos(h)),0.,1.);}
 vec2 q=v-.5;float vg=1.-dot(q,q)*.55;c=bg*vg*(1.-c)+c*mix(1.,vg,.5);c+=(n(gl_FragCoord.xy+u.y)-.5)/255.;o=vec4(c,v1.w>.5?clamp(max(c.r,max(c.g,c.b))*1.15,0.,1.):1.);}`;
 
+/** For the party page, where you set the size with your fingers: scales the drawing itself, so it stays sharp and never repeats at the sides. */
+function viewed(vs, fs) {
+  const V = 'uniform vec3 uView;\n', put = (s) => s.replace('void main()', V + 'void main0()'); if (vs !== QUAD) { if (vs.includes('uRes') && vs.includes('void main()')) vs = put(vs) + `\nvoid main(){main0();gl_Position.xy*=uView.xy;${vs.includes('gl_PointSize') ? 'gl_PointSize=max(1.,gl_PointSize*uView.z);' : ''}}`; }
+  else if (fs.includes('vec2 uv=gl_FragCoord.xy/uRes;')) fs = fs.replace('void main()', V + 'void main()').replace('vec2 uv=gl_FragCoord.xy/uRes;', 'vec2 uv=(gl_FragCoord.xy/uRes-.5)/max(uView.y,1.)+.5;').replace('((gl_FragCoord.xy*2.-uRes)/uRes.y);', '((gl_FragCoord.xy*2.-uRes)/uRes.y/uView.y);');
+  return [vs, fs];
+}
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
 const lin = (c) => c.map((v) => v ** 1.25);
 
@@ -308,7 +314,7 @@ export class Visualizer {
   }
   prog(name, vs, fs) {
     if (this.progs[name]) return this.progs[name];
-    const gl = this.gl, p = gl.createProgram();
+    if (this.views) [vs, fs] = viewed(vs, fs); const gl = this.gl, p = gl.createProgram();
     for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
       const s = gl.createShader(t); gl.shaderSource(s, src); gl.compileShader(s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) console.error('shader ' + name, gl.getShaderInfoLog(s));
@@ -450,11 +456,13 @@ export class Visualizer {
 
   /* ---------- drawing ---------- */
   param(k) { const def = SCENES[this.now].params.find((p) => p.k === k); return this.s.params[this.now]?.[k] ?? def.def; }
+  /** How big a scene is drawn: across, up and its points. Round things shrink to fit a tall screen. Scenes that reach the sides keep reaching them. */
+  sizeOf(k) { const v = this.view ?? 1, w = Math.max(1, v); if (GRIP(k)) { const s = v * Math.min(1, Math.max(0.5, (this.vw / this.vh) * 1.4)); return [s, s, s]; } return /warp|spark|bokeh|rain|confetti/.test(k) ? [w, w, v] : [w, v, v]; }
   use(name, vs, fs) {
     const gl = this.gl, { p, u } = this.prog(name, vs, fs), s = this.s, b = s.beat;
     gl.useProgram(p);
     gl.uniform1i(u.tSpec ?? null, 0); gl.uniform1i(u.tWave ?? null, 1); gl.uniform1i(u.tHist ?? null, 2);
-    gl.uniform2f(u.uRes ?? null, this.vw, this.vh);
+    gl.uniform2f(u.uRes ?? null, this.vw, this.vh); if (u.uView) gl.uniform3f(u.uView, ...this.sizeOf(this.now));
     const f = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
     f('uTime', this.time); f('uBnc', this.bx * s.bounce * 1.5); f('uPhase', this.phase); f('uBass', this.bass * (0.5 + b)); f('uMid', this.mid); f('uTreb', this.treb); f('uLevel', this.lvl); f('uBeat', this.beat * b * 1.6);
     f('uHead', this.head % HIST + HIST); f('uFrac', this.acc);

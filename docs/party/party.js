@@ -28,8 +28,8 @@ class Line extends EventTarget {
 /** api: where() what is playing now {n?, track, on, at, rate, keep}; load(track) its file as bytes; pic(track) a small cover as a data address, or ''; pack(bytes) a smaller file; name. */
 export class Host extends EventTarget {
   constructor(server, api) {
-    super(); this.id = { room: b64(rnd()), key: b64(rnd()) }; Object.assign(this, { api, songs: [], guests: new Map(), extra: {}, n: 0, on: false }); const l = this.line = new Line(server, this.id, b64(rnd()));
-    l.addEventListener('server', ({ detail: m }) => { if (m.t === 'hello') { this.on = true; for (const id of [...this.guests.keys()]) if (!m.guests.includes(id)) this.guests.delete(id); m.guests.forEach((id) => this.meet(id)); this.tick(); this.change(); } else if (m.t === 'join') this.meet(m.id); else if (m.t === 'gone') { const g = this.guests.get(m.id); this.guests.delete(m.id); if (g?.name) this.people(); this.change(); } });
+    super(); this.id = { room: b64(rnd()), key: b64(rnd()) }; Object.assign(this, { api, songs: [], guests: new Map(), left: new Map(), extra: {}, n: 0, on: false }); const l = this.line = new Line(server, this.id, b64(rnd()));
+    l.addEventListener('server', ({ detail: m }) => { if (m.t === 'hello') { this.on = true; for (const id of [...this.guests.keys()]) if (!m.guests.includes(id)) this.guests.delete(id); m.guests.forEach((id) => this.meet(id)); this.tick(); this.change(); } else if (m.t === 'join') this.meet(m.id); else if (m.t === 'gone') { const g = this.guests.get(m.id); this.guests.delete(m.id); if (g?.name) { this.left.set(g.name, performance.now()); this.people(); } this.change(); } });
     l.addEventListener('msg', ({ detail }) => this.hear(detail.from, detail.m)); l.addEventListener('over', () => { this.on = false; this.over = true; clearInterval(this.beat); this.dispatchEvent(new Event('over')); }); l.addEventListener('lost', () => { this.on = false; this.change(); }); this.beat = setInterval(() => this.tick(), 4000);
   }
   get link() { return `${this.id.room}.${this.id.key}`; }
@@ -42,7 +42,7 @@ export class Host extends EventTarget {
   hear(id, m) {
     const g = this.guests.get(id); if (!g || !m) return; g.seen = performance.now();
     if (m.t === 'ping') this.line.send({ t: 'pong', a: m.a, h: performance.now() }, id);
-    else if (m.t === 'name') { const first = !g.name; g.name = say(m.name, 24).trim() || 'Someone'; this.people(); this.tick(); this.change(); if (first) this.dispatchEvent(new CustomEvent('join', { detail: g.name })); }
+    else if (m.t === 'name') { const first = !g.name; g.name = say(m.name, 24).trim() || 'Someone'; this.people(); this.tick(); this.change(); if (first) this.dispatchEvent(new CustomEvent('join', { detail: { name: g.name, back: performance.now() - (this.left.get(g.name) ?? -1e9) < 60000 } })); }
     else if (m.t === 'got') g.got[m.n] = m.i; else if (m.t === 'have') { g.have.add(m.n); this.change(); }
     else if (m.t === 'need' && Array.isArray(m.parts)) this.again(g, m.n, m.parts.slice(0, 64));
     else if (m.t === 'react' && g.name && performance.now() > g.due) { g.due = performance.now() + 150; this.react(say(m.e, 8), g.name); }
@@ -66,19 +66,28 @@ export class Host extends EventTarget {
 
 export class Guest extends EventTarget {
   constructor(server, link, name) {
-    super(); Object.assign(this, { name, songs: new Map(), pings: [], off: null, state: null, info: null, look: null, host: '', who: [], on: false }); const l = this.line = new Line(server, link);
-    l.addEventListener('server', ({ detail: m }) => { if (m.t === 'hello') { this.on = m.host; l.send({ t: 'name', name }); for (let i = 0; i < 5; i++) setTimeout(() => this.ping(), i * 120); } else if (m.t === 'host') this.on = m.on; if (m.t === 'host' && m.on) l.send({ t: 'name', name }); this.change(); });
+    super(); Object.assign(this, { name, songs: new Map(), pings: [], off: null, cuts: 0, state: null, info: null, look: null, host: '', who: [], on: false }); const l = this.line = new Line(server, link);
+    l.addEventListener('server', ({ detail: m }) => { if (m.t === 'hello') { this.on = m.host; l.send({ t: 'name', name }); for (const s of this.songs.values()) if (s.url) l.send({ t: 'have', n: s.n }); /* After a dropped connection the host would wait for songs we already hold. */ for (let i = 0; i < 5; i++) setTimeout(() => this.ping(), i * 120); } else if (m.t === 'host') this.on = m.on; if (m.t === 'host' && m.on) l.send({ t: 'name', name }); this.change(); });
     l.addEventListener('msg', ({ detail }) => this.hear(detail.m)); l.addEventListener('part', ({ detail }) => this.part(detail)); l.addEventListener('lost', () => { this.on = false; this.change(); });
     l.addEventListener('over', ({ detail }) => { this.stop(); this.dispatchEvent(new CustomEvent('over', { detail })); }); this.beat = setInterval(() => { this.ping(); this.chase(); }, 2500);
   }
   change() { this.dispatchEvent(new Event('change')); }
   ping() { this.line.send({ t: 'ping', a: performance.now() }); }
   hear(m) {
-    if (m.t === 'pong') { const b = performance.now(), p = { trip: b - m.a, off: m.h - (m.a + b) / 2 }; if (!(p.trip >= 0)) return; this.pings.push(p); if (this.pings.length > 12) this.pings.shift(); this.off = this.pings.reduce((x, y) => (y.trip < x.trip ? y : x)).off; }
+    if (m.t === 'pong') { const b = performance.now(), p = { trip: b - m.a, off: m.h - (m.a + b) / 2 }; if (!(p.trip >= 0)) return; this.lined(p); }
     else if (m.t === 'song' && !this.songs.has(m.n) && m.parts > 0 && m.parts < 600) { this.songs.set(m.n, { ...m, title: say(m.title, 200), artist: say(m.artist, 200), album: say(m.album, 200), pic: /^data:image\/(jpeg|webp|png);base64,/.test(m.pic || '') ? m.pic : '', bits: new Array(m.parts), left: m.parts, late: performance.now() }); this.trim(m.n); this.change(); }
-    else if (m.t === 'at') { this.state = m; this.dispatchEvent(new Event('at')); } else if (m.t === 'people') { this.host = say(m.host, 24); this.who = (m.who || []).slice(0, 20).map((x) => say(x, 24)); this.change(); }
+    else if (m.t === 'at') { this.state = this.steady(m); this.dispatchEvent(new Event('at')); } else if (m.t === 'people') { this.host = say(m.host, 24); this.who = (m.who || []).slice(0, 20).map((x) => say(x, 24)); this.change(); }
     else if (m.t === 'info') { this.info = { n: m.n, mood: say(m.mood, 24), key: say(m.key, 12), bpm: +m.bpm || 0, next: say(m.next, 200) }; this.change(); } else if (m.t === 'look') { this.look = m; this.dispatchEvent(new Event('look')); }
     else if (m.t === 'react') this.dispatchEvent(new CustomEvent('react', { detail: { e: say(m.e, 8), name: say(m.name, 24) } }));
+  }
+  /** The quickest answer tells the difference between the two clocks best. It is followed gently, because one odd answer must not move the music. */
+  lined(p) {
+    const best = () => { const t = Math.min(...this.pings.map((x) => x.trip)) + 12, l = this.pings.filter((x) => x.trip <= t), sum = (k) => l.reduce((a, x) => a + x[k], 0) / l.length; return { trip: sum('trip'), off: sum('off') }; }; if (this.pings.length) { const b = best(); if (Math.abs(p.off - b.off) > (p.trip + b.trip) / 2 + 150) this.pings = []; } // Two answers that can't both be true: a clock stood still for a while, as phones do when they sleep.
+    this.pings.push(p); if (this.pings.length > 40) this.pings.shift(); const to = best().off, d = to - (this.off ?? 1e9); this.off = this.pings.length < 7 || Math.abs(d) > 250 ? to : this.off + d * 0.2;
+  }
+  /** Small differences between two reports are measuring noise and get averaged out. A large one means the host moved in the song. */
+  steady(m) {
+    const a = this.state; if (!a || a.n !== m.n || !a.on || !m.on || a.rate !== m.rate) { this.cuts++; return m; } const at = a.at + ((m.h - a.h) / 1000) * a.rate, d = m.at - at; if (!(Math.abs(d) < 0.2)) { this.cuts++; return m; } return { ...m, at: at + d * 0.25 };
   }
   trim(n) { for (const [k, s] of this.songs) if (k < n - 3 && k !== this.state?.n) { if (s.url) { const u = s.url; setTimeout(() => URL.revokeObjectURL(u), 5000); } this.songs.delete(k); } }
   part({ n, i, bytes }) {
@@ -92,6 +101,20 @@ export class Guest extends EventTarget {
   spot() { const a = this.state; if (!a || this.off === null) return null; return a.at + (a.on ? ((performance.now() + this.off - a.h) / 1000) * a.rate : 0); }
   react(e) { this.line.send({ t: 'react', e }); }
   stop() { clearInterval(this.beat); for (const s of this.songs.values()) if (s.url) URL.revokeObjectURL(s.url); this.songs.clear(); this.line.close(); }
+}
+
+/** Keeps a guest on the host's moment without anyone hearing it. A jump in the song is a gap in the sound, so after the start there are hardly any: the song runs a hair faster or slower until it fits, and the speed changes as seldom as it can. */
+export class Keep {
+  constructor(near = 0.025) { this.near = near; this.jump = 0; this.start(); }
+  /** A new song, or the host moved: the first seconds may use a jump or two to find the place. */
+  start() { this.list = []; this.dir = 0; this.tries = 2; }
+  /** e: how far behind we are, in seconds. Says whether to jump now, and how fast to run. */
+  take(e, now) {
+    this.list.push(e); if (this.list.length > 7) this.list.shift(); const l = [...this.list].sort((a, b) => a - b), m = l[l.length >> 1], far = Math.abs(m); this.err = m; if (l.length < 4) return { jump: false, rate: this.rate };
+    if (far > (this.tries > 0 ? 0.07 : 0.45) && now - (this.last ?? -1e9) > (this.tries > 0 ? 900 : 8000)) { if (this.tries > 0) this.jump = Math.max(0, Math.min(0.5, this.jump + (far < 1 ? m : 0))); this.tries--; this.last = now; this.list = []; this.dir = 0; return { jump: true, rate: 1 }; }
+    if (this.dir ? m * this.dir < 0.006 : far > this.near) this.dir = this.dir ? 0 : Math.sign(m); this.fast = this.dir && (far > 0.12 || (this.fast && far > 0.05)); return { jump: false, rate: this.rate };
+  }
+  get rate() { return 1 + this.dir * (this.fast ? 0.01 : 0.004); }
 }
 
 /* ---------- a smaller copy of big files: Opus sound in an Ogg file ---------- */
