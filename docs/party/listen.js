@@ -2,6 +2,7 @@
 import { Guest, Keep, readLink } from './party.js';
 import { Visualizer, SCENES } from './viz.js';
 import { Flat, FLAT } from './flat.js';
+import { Club, beats } from './club.js';
 const $ = (id) => document.getElementById(id), FACES = ['🔥', '❤️', '🤯', '😭', '💀', '👏'], local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
 const SERVER = (local && new URLSearchParams(location.search).get('server')) || document.querySelector('[name=party-server]').content;
 const ICON = { pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/></svg>', play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2c0-1.1 1.2-1.7 2.1-1.1l9.2 6.3c.8.6.8 1.7 0 2.3l-9.2 6.3c-.9.6-2.1 0-2.1-1.1z"/></svg>' };
@@ -22,7 +23,7 @@ $('door').addEventListener('submit', (e) => {
 });
 function hush() { const n = 800, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), s = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); }); s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); }
 function enter(id, name) {
-  const p = g = new Guest(SERVER, id, name); now = null; away = false; $('door').hidden = true; $('room').hidden = false; words('Connecting…'); show(); look(); document.body.classList.add('live'); turned();
+  const p = g = new Guest(SERVER, id, name); now = null; away = false; $('door').hidden = true; $('room').hidden = false; words('Connecting…'); show(); look(); document.body.classList.add('live'); turned(); if (wants) dance(true);
   p.addEventListener('change', () => { if (g === p) show(); }); p.addEventListener('at', follow); p.addEventListener('song', follow); p.addEventListener('look', look); p.addEventListener('react', ({ detail }) => float(detail));
   p.addEventListener('over', ({ detail }) => { if (g !== p) return; shut(); door(detail === 'none' ? "This party isn't on right now" : 'The party is over', detail === 'none' ? 'Ask your friend for a new link.' : 'Thanks for listening together.'); link = null; $('link').hidden = false; $('link').value = ''; });
 }
@@ -66,7 +67,7 @@ $('spk').onclick = () => slider(!$('dock').classList.contains('vol')); $('vol').
 /* ---------- what you see ---------- */
 function show() {
   if (!g) return; const a = g.state, s = a && g.songs.get(a.n), stop = away || blocked; $('host').textContent = g.host ? `${g.host}'s party` : 'Listening party'; if ($('step').dataset.i !== String(stop)) { $('step').dataset.i = stop; $('step').innerHTML = stop ? ICON.play : ICON.pause; $('step').ariaLabel = stop ? 'Listen' : 'Pause for me'; }
-  const l = [g.host, ...g.who].filter(Boolean), key = l.join('|'); if ($('pals').dataset.k !== key) { $('pals').dataset.k = key; $('pals').title = l.join(', '); $('pals').replaceChildren(...l.slice(0, 5).map((n) => { let k = 0; for (const c of n) k = (k * 31 + c.codePointAt(0)) % 360; const i = document.createElement('i'); i.textContent = [...n][0].toUpperCase(); i.style.setProperty('--t', `${(k % 9) * 14 - 56}deg`); return i; }), ...(l.length > 5 ? [Object.assign(document.createElement('i'), { textContent: `+${l.length - 5}` })] : [])); }
+  crowd(); const l = [g.host, ...g.who].filter(Boolean), few = innerWidth < 560 ? 2 : 5, key = l.join('|'); if ($('pals').dataset.k !== key) { $('pals').dataset.k = key; $('pals').title = l.join(', '); $('pals').replaceChildren(...l.slice(0, few).map((n) => { let k = 0; for (const c of n) k = (k * 31 + c.codePointAt(0)) % 360; const i = document.createElement('i'); i.textContent = [...n][0].toUpperCase(); i.style.setProperty('--t', `${(k % 9) * 14 - 56}deg`); return i; }), ...(l.length > few ? [Object.assign(document.createElement('i'), { textContent: `+${l.length - few}` })] : [])); }
   if (!g.on && !s?.url) words(g.host ? 'Waiting for the host…' : 'Connecting…'); else if (!s) words('Waiting for the first song…'); else if (!s.url) words(s.title || 'Untitled', `Getting the song, ${Math.round((1 - s.left / s.parts) * 100)}%`); else words(s.title || 'Untitled', blocked ? 'Press play to listen' : !g.on ? 'Connecting again…' : away ? 'Paused for you. The party goes on.' : a.on ? [s.artist, s.album].filter(Boolean).join(' · ') : `${g.host || 'The host'} paused`);
   const q = g.info && a && g.info.n === a.n ? g.info : null, chips = q ? [q.mood, q.key, q.bpm && `${q.bpm} BPM`].filter(Boolean) : [], k = chips.join('|'); if ($('chips').dataset.k !== k) { $('chips').dataset.k = k; $('chips').replaceChildren(...chips.map((c) => Object.assign(document.createElement('span'), { textContent: c }))); } $('next').textContent = q?.next ? `Next: ${q.next}` : '';
 }
@@ -77,7 +78,7 @@ async function dress(s) {
   cover = s.pic ? await colors(s.pic) : null; if (now === s && s.pic && !cover) c.style.setProperty('--pic', 'none'); if (now === s) c.classList.toggle('bare', !cover); if (now !== s) return; tint();
   // A rough copy of the sound, only for drawing. What you hear comes from the player itself.
   try {
-    const d = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await s.blob.arrayBuffer()); if (now !== s) return; const a = d.getChannelData(0), b = d.numberOfChannels > 1 ? d.getChannelData(1) : a, q = new Int16Array(a.length); for (let i = 0; i < q.length; i++) q[i] = Math.max(-1, Math.min(1, (a[i] + b[i]) / 2)) * 32767; low = q;
+    const d = await new OfflineAudioContext(1, 1, RATE).decodeAudioData(await s.blob.arrayBuffer()); if (now !== s) return; const a = d.getChannelData(0), b = d.numberOfChannels > 1 ? d.getChannelData(1) : a, q = new Int16Array(a.length); for (let i = 0; i < q.length; i++) q[i] = Math.max(-1, Math.min(1, (a[i] + b[i]) / 2)) * 32767; low = q; grid = null; plan();
     const n = 220, w = Math.max(1, Math.floor(q.length / n)), p = new Float32Array(n); let top = 1; for (let i = 0; i < n; i++) { let e = 0; const hop = Math.max(1, Math.floor(w / 600)); let k = 0; for (let j = i * w; j < (i + 1) * w && j < q.length; j += hop) { e += q[j] * q[j]; k++; } p[i] = Math.sqrt(e / Math.max(1, k)); top = Math.max(top, p[i]); } peaks = p.map((v) => (v / top) ** 0.8); paintWave(true);
   } catch { /* The visuals idle instead. */ }
 }
@@ -90,6 +91,7 @@ async function colors(src) {
 }
 loud(vol); FACES.forEach((e) => { const b = document.createElement('button'); b.textContent = e; b.ariaLabel = `Send ${e} to everyone`; b.onclick = () => g?.react(e); $('dock').append(b); });
 function float({ e, name }) {
+  if (club && FACES.includes(e) && club.react(name, e)) return;
   const st = $('stage'); if (!FACES.includes(e) || st.querySelectorAll('.face').length > 24) return; const f = document.createElement('div'), b = document.createElement('b'), n = document.createElement('span'); f.className = 'face'; b.textContent = e; n.textContent = name; f.append(b, n); f.style.left = `${6 + Math.random() * 74}%`; st.append(f); const x = (Math.random() - 0.5) * 80, y = st.clientHeight * 0.75;
   f.animate([{ opacity: 0, transform: 'translateY(30px) scale(.4)' }, { opacity: 1, transform: `translate(${x * 0.2}px,${-y * 0.2}px) scale(1.1)`, offset: 0.16 }, { opacity: 1, transform: `translate(${x * 0.6}px,${-y * 0.65}px)`, offset: 0.65 }, { opacity: 0, transform: `translate(${x}px,${-y}px) scale(.9)` }], { duration: 3200, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => f.remove();
 }
@@ -117,11 +119,19 @@ function look() {
   s.scene = ok ? m.scene : 'silk'; s.extra = ok ? (Array.isArray(m.extra) ? m.extra : []).filter((l) => usable(l?.scene)).slice(0, 3 - thin).map((l) => ({ scene: l.scene, mix: num(l.mix, 0, 2, 1) })) : [{ scene: 'orb', mix: 0.8 }]; s.arrange = m.arrange === 'split' ? 'split' : 'stack'; for (const [k, [a, b, d]] of Object.entries(R)) s[k] = num(m[k], a, b, d); if (typeof m.text === 'string') s.text = m.text.slice(0, 40); if (typeof m.emoji === 'string' && m.emoji) s.emoji = m.emoji.slice(0, 60);
   s.params = {}; for (const k of [s.scene, ...s.extra.map((l) => l.scene)]) { const p = m.params?.[k]; if (p) s.params[k] = Object.fromEntries(SCENES[k].params.filter((q) => Number.isFinite(p[q.k])).map((q) => [q.k, q.opts ? num(Math.round(p[q.k]), 0, q.opts.length - 1, q.def) : num(p[q.k], q.min, q.max, q.def)])); } base = s.zoom; sized(size, false); tint();
 }
+/* ---------- the club ---------- */
+/** Everyone as a little block person on a dance floor. Off until you turn it on, and only for you. */
+const ear = new Flat(document.createElement('canvas'), sound); let club = null, room = null, grid = null, ground = '#0b0d17', wants = false; try { wants = localStorage.getItem('party-club') === '1'; } catch { /* Off, then. */ }
+const crowd = () => { if (club && g) club.people([g.host || 'The host', ...g.who], g.name); };
+/** Works out the beat a moment later, so that the start of a song stays smooth. */
+function plan() { if (!club || grid || !low) return; const q = low; setTimeout(() => { if (q === low && club && !grid) grid = beats(q, RATE, g?.info?.n === g?.state?.n ? g?.info?.bpm : 0); }, 60); }
+function dance(on) { wants = on; try { localStorage.setItem('party-club', on ? '1' : '0'); } catch { /* Fine without. */ } if (on === !!club || !g) return; document.body.classList.toggle('club', on); $('disco').ariaPressed = String(on); $('disco').title = $('disco').ariaLabel = on ? 'Leave the club' : 'Club view'; if (on) { room ||= new Club($('club')); club = room; crowd(); plan(); } else club = null; }
+$('disco').onclick = () => dance(!club);
 /* ---------- how big it is, and theater mode ---------- */
 /** The zoom buttons stay out of sight until you touch the picture or move the mouse over it. */
 function hint() { document.body.classList.add('hint'); clearTimeout(hint.t); hint.t = setTimeout(() => document.body.classList.remove('hint'), 2600); } addEventListener('pointermove', (e) => { if (g && !e.target.closest?.('#card,.dock')) hint(); }, { passive: true }); addEventListener('pointerdown', () => { if (g) hint(); }, { passive: true });
 let base = 1, size = 1; const fingers = new Map(); let grip = 0, tap = null, seen2 = 0;
-function sized(z, say = true) { size = Math.max(0.4, Math.min(4, z)); if (Math.abs(size - 1) < 0.04) size = 1; if (flatOnly) viz.s.zoom = base * size; else { viz.s.zoom = Math.max(1, base); viz.view = size * Math.min(1, base); } if (say) { $('size').textContent = `${Math.round(size * 100)}%`; $('size').classList.add('on'); clearTimeout(sized.t); sized.t = setTimeout(() => $('size').classList.remove('on'), 900); } }
+function sized(z, say = true) { size = Math.max(0.4, Math.min(4, z)); if (Math.abs(size - 1) < 0.04) size = 1; if (flatOnly) viz.s.zoom = base * size; else if (club) { /* The room grows, not the visual that is hidden. */ } else { viz.s.zoom = Math.max(1, base); viz.view = size * Math.min(1, base); } if (say) { $('size').textContent = `${Math.round(size * 100)}%`; $('size').classList.add('on'); clearTimeout(sized.t); sized.t = setTimeout(() => $('size').classList.remove('on'), 900); } }
 $('in').onclick = () => { sized(size * 1.2); peek(); }; $('out').onclick = () => { sized(size / 1.2); peek(); }; const open = (e) => !e.target.closest('button,#card,#door,input,a') && g;
 const apart = () => { const [a, b] = [...fingers.values()]; return Math.hypot(a[0] - b[0], a[1] - b[1]); };
 addEventListener('pointerdown', (e) => { if (!open(e)) return; fingers.set(e.pointerId, [e.clientX, e.clientY]); if (fingers.size === 2) { grip = size / Math.max(20, apart()); tap = null; } else if (fingers.size === 1) tap = { x: e.clientX, y: e.clientY, t: e.timeStamp }; });
@@ -153,7 +163,7 @@ const hex = (c) => typeof c === 'string' && /^#[\da-f]{6}$/i.test(c), light = (c
 function tint() {
   const p = g?.look?.pal, ok = Array.isArray(p) && p.length === 4 && p.every(hex), k = g?.look?.skin, skin = k && ['bg', 'text', 'dim', 'acc'].every((x) => hex(k[x])) ? k : null, r = document.documentElement, set = (n, v) => { if (v) r.style.setProperty(n, v); else r.style.removeProperty(n); };
   if (ok) viz.pal = p; if (hex(skin?.stage)) viz.bg = [1, 3, 5].map((i) => parseInt(skin.stage.slice(i, i + 2), 16) / 255); const [a, b] = skin ? [skin.acc, ok ? p[1] : skin.acc] : cover || (ok ? [p[2], p[1]] : ['#ff8f5c', '#a95cff']);
-  set('--a', a); set('--b', b); for (const n of ['bg', 'text', 'dim']) set('--' + n, skin?.[n]); set('--ink', hex(a) ? (light(a) > 0.3 ? '#14101a' : '#ffffff') : ''); r.classList.toggle('light', !!skin && light(skin.bg) > 0.4); document.querySelector('[name=theme-color]').content = skin?.bg || '#0b0d17'; setTimeout(() => paintWave(true), 1500);
+  ground = skin?.bg || '#0b0d17'; set('--a', a); set('--b', b); for (const n of ['bg', 'text', 'dim']) set('--' + n, skin?.[n]); set('--ink', hex(a) ? (light(a) > 0.3 ? '#14101a' : '#ffffff') : ''); r.classList.toggle('light', !!skin && light(skin.bg) > 0.4); document.querySelector('[name=theme-color]').content = skin?.bg || '#0b0d17'; setTimeout(() => paintWave(true), 1500);
 }
 $('other').onclick = () => { mine = mine + 1 >= (flatOnly ? FLAT : NICE).length ? -1 : mine + 1; look(); };
 const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`, wv = $('wave'), wx = wv.getContext('2d'); let waveAt = '';
@@ -172,6 +182,6 @@ function pace(ms) {
 let last = 0, coarse = 0, same = 0;
 function draw(t) {
   requestAnimationFrame(draw); if (!g || document.hidden) return; if (t === last && !coarse && ++same > 3) { coarse = 1; sync.near = 0.08; } if (!coarse && t - last < 7) return; const gap = t - last, dt = coarse ? 1 / 60 : Math.min(0.1, gap / 1000); last = t; along(dt); const d = now && el.duration; $('time').textContent = d ? clock(el.currentTime) : ''; $('left').textContent = d ? clock(el.duration) : ''; paintWave();
-  viz.draw(calm ? dt * 0.3 : dt); if (!coarse) pace(gap); if (!calm) $('cover').style.scale = 1 + viz.bx * 0.05;
+  if (club) { ear.hear(dt); club.size = size; club.draw(calm ? dt * 0.5 : dt, { time: run, playing: !!low && !el.paused, grid, level: ear.level, kick: ear.bx, pal: viz.pal, bg: ground }); if (!calm) $('cover').style.scale = 1 + ear.bx * 0.05; return; } viz.draw(calm ? dt * 0.3 : dt); if (!coarse) pace(gap); if (!calm) $('cover').style.scale = 1 + viz.bx * 0.05;
 }
-requestAnimationFrame(draw); if (local) window.__p = { el, viz, get g() { return g; }, step };
+requestAnimationFrame(draw); if (local) window.__p = { el, viz, get grid() { return grid; }, get g() { return g; }, step };

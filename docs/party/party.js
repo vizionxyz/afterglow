@@ -111,7 +111,7 @@ export class Keep {
   /** e: how far behind we are, in seconds. Says whether to jump now. */
   take(e, now) {
     const l = this.list; l.push(e); if (l.length > 16) l.shift(); const s = [...l].sort((a, b) => a - b), m = this.err = s[s.length >> 1], far = Math.abs(m), learn = (k) => { if (far < 1) this.jump = Math.max(0, Math.min(0.5, this.jump + m * k)); };
-    if (!this.set) { if (l.length < 4) return false; if (this.tries > 0 && far > (this.quiet ? this.near : Math.max(0.12, this.near))) { learn(1); this.tries--; this.last = now; this.list = []; return true; } this.set = true; learn(0.5); return false; }
+    if (!this.set) { if (l.length < 4) return false; if (this.tries > 0 && far > (this.quiet ? this.near : Math.max(0.09, this.near))) { learn(1); this.tries--; this.last = now; this.list = []; return true; } this.set = true; learn(0.5); return false; }
     // Far off for four seconds in a row: the device was asleep or stood still. Only then is a jump better than leaving it.
     if (l.length < 16 || !l.every((x) => x * m > 0 && Math.abs(x) > 0.3) || now - (this.last ?? -1e9) < 10000) return false; this.last = now; this.list = []; return true;
   }
