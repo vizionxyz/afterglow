@@ -1,5 +1,5 @@
 {
- "version": "1.6.2",
- "notes": "Your Discord profile can show the song you are playing, like Spotify does, with its cover and a button to join your party. Listening parties also work inside a Discord voice channel, and the music note only moves when your mouse is on it. Settings now say whether Discord is showing your song.",
- "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.6.2.zip"
+ "version": "1.7.0",
+ "notes": "A new skin called Star Candy, with stars that light up with the song, and its sky as a visual called Star shower. A new Your listening page shows the songs you play most and the parts you replay. Lyrics can be fixed right after the first listen, and listening again never touches your own lines. The mouse outline now fits every button.",
+ "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.7.0.zip"
 }

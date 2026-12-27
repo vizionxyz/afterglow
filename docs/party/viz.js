@@ -1,6 +1,6 @@
 /** Visualizer: audio analysis, the scenes, layering, and a finishing pass (glow, trails, motion blur, bounce, mirrors, touch). */
 import { SHAPES, COUNT, SIDE, build } from './shapes.js';
-import { MORE, LIB } from './scenes.js';
+import { MORE, LIB, STARS } from './scenes.js';
 import { pic, sheet, split, EMOJI_SETS } from './emoji.js';
 
 const N = 256, HIST = 512, HRATE = 40, WAVE = 1024;
@@ -253,7 +253,8 @@ const ORB_F = HEAD + `in float k,br;out vec4 o;void main(){vec2 q=gl_PointCoord*
 const PH = `#version 300 es
 precision highp float;uniform sampler2D a,b;uniform vec2 px;uniform vec4 u;uniform vec3 bg;out vec4 o;
 `;
-const TRAIL = PH + `void main(){vec2 v=gl_FragCoord.xy*px;vec3 s=texture(a,v).rgb,p=texture(b,(v-.5)*u.y+.5).rgb;o=vec4(mix(max(s,p*u.x-.0008),p,u.z),1);}`;
+// One broken pixel would live on in the trails and spread, so it is dropped here.
+const TRAIL = PH + `void main(){vec2 v=gl_FragCoord.xy*px;vec3 s=texture(a,v).rgb,p=texture(b,(v-.5)*u.y+.5).rgb;if(any(isnan(s))||!(dot(s,s)<1e8))s=vec3(0);if(any(isnan(p))||!(dot(p,p)<1e8))p=vec3(0);o=vec4(mix(max(s,p*u.x-.0008),p,u.z),1);}`;
 const ADD = PH + `uniform vec4 cell;void main(){o=vec4(texture(a,(gl_FragCoord.xy-cell.xy)/cell.zw).rgb*u.x,1);}`;
 const DOWN = PH + `void main(){vec2 v=gl_FragCoord.xy*px,h=px*.5;vec3 c=texture(a,v).rgb*4.+texture(a,v+h).rgb+texture(a,v-h).rgb+texture(a,v+vec2(h.x,-h.y)).rgb+texture(a,v-vec2(h.x,-h.y)).rgb;o=vec4(c/8.,1);}`;
 const UP = PH + `void main(){vec2 v=gl_FragCoord.xy*px,h=px;vec3 c=texture(a,v+vec2(h.x*2.,0)).rgb+texture(a,v-vec2(h.x*2.,0)).rgb+texture(a,v+vec2(0,h.y*2.)).rgb+texture(a,v-vec2(0,h.y*2.)).rgb+2.*(texture(a,v+h).rgb+texture(a,v-h).rgb+texture(a,v+vec2(h.x,-h.y)).rgb+texture(a,v-vec2(h.x,-h.y)).rgb);o=vec4(c/12.*u.x+texture(b,v).rgb,1);}`;
@@ -360,8 +361,8 @@ export class Visualizer {
   }
   resize() {
     const r = this.scale, f = this.force, w = f ? f[0] : Math.max(2, Math.round(this.cv.clientWidth * r)), h = f ? f[1] : Math.max(2, Math.round(this.cv.clientHeight * r));
-    // `lead` is the strip covered by the floating player. The visual is drawn beside it, so nothing is hidden or off center; a mirror image shows through the glass.
-    const inset = f ? 0 : Math.round(Math.min(this.lead * r, w * 0.5)), id = `${w}x${h}x${inset}`; if (this.size === id) return;
+    // `lead` is the strip covered by the floating player. The visual is drawn beside it, so nothing is hidden or off center; a mirror image shows through the glass. A sky of stars just goes on behind it.
+    const inset = f || (this.s.scene === 'm-stars' && !this.s.extra.length) ? 0 : Math.round(Math.min(this.lead * r, w * 0.5)), id = `${w}x${h}x${inset}`; if (this.size === id) return;
     this.size = id; this.inset = inset; if (this.cv.width !== w) this.cv.width = w; if (this.cv.height !== h) this.cv.height = h;
     const gl = this.gl;
     if (this.targets) { [this.targets.mix, ...this.targets.trail, ...this.targets.bloom, ...this.targets.up].forEach((t) => this.free(t)); }
@@ -496,7 +497,7 @@ export class Visualizer {
     const gl = this.gl, quad = (n, f) => { this.use(n, QUAD, f); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     const pts = (mode, dot, n) => { const u = this.use('pts', PTS_V, PTS_F); gl.uniform1i(u.uMode, mode); gl.uniform1f(u.uDot, dot); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.POINTS, 0, n); gl.disable(gl.BLEND); };
-    if (this.now.startsWith('m-')) return quad(this.now, MORE_F[this.now] ||= FRAG(MORE[this.now.slice(2)][3]).replace('out vec4 o;', () => LIB + 'out vec4 o;'));
+    if (this.now.startsWith('m-')) return quad(this.now, MORE_F[this.now] ||= FRAG(MORE[this.now.slice(2)][3]).replace('out vec4 o;', () => LIB + (this.now === 'm-stars' ? STARS : '') + 'out vec4 o;'));
     if (this.now.startsWith('s-')) return this.shapes(this.now.slice(2));
     switch (this.now) {
       case 'milkdrop': { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.tMilk); const u = this.use('milk', QUAD, MILK); gl.uniform1i(u.tMilk, 5); gl.drawArrays(gl.TRIANGLES, 0, 3); return undefined; }
@@ -547,7 +548,7 @@ export class Visualizer {
   }
   draw(dt) {
     this.fps += (1 / Math.max(dt, 0.001) - this.fps) * 0.05;
-    dt = Math.min(dt, 0.1);
+    dt = Math.max(0, Math.min(dt, 0.1));
     this.analyse(dt); this.coast(dt);
     if (this.dead) return;
     this.resize(); this.upload(dt);
@@ -569,10 +570,10 @@ export class Visualizer {
     });
     const [prev, next] = T.trail; T.trail.reverse();
     // Trails and blur are stated per 1/60 s, so they look the same at any refresh rate. fade dissolves one scene into the next.
-    const f = dt * 60, milk = s.scene === 'milkdrop' || s.scene === 'video', keep = s.trails > 0 && !milk ? (0.55 + 0.43 * s.trails) ** f : 0; this.fade *= Math.exp(-dt * 3.2);
+    const f = dt * 60, milk = s.scene === 'milkdrop' || s.scene === 'video', sharp = s.scene === 'm-stars' && !s.extra.length, keep = s.trails > 0 && !milk && !sharp ? (0.55 + 0.43 * s.trails) ** f : 0; this.fade *= Math.exp(-dt * 3.2);
     const blur = Math.max(s.blur > 0 ? (s.blur * 0.8) ** f : 0, this.fade > 0.02 ? Math.min(0.97, this.fade) ** f : 0);
     this.pass(next, 'trail', TRAIL, T.mix, prev, [keep, 1, blur, 0]);
-    let src = next; const glow = s.glow * (milk ? 0.35 : 1);
+    let src = next; const glow = s.glow * (milk ? 0.35 : sharp ? 0.45 : 1); // Stars bring their own glow, and stay crisp.
     if (glow > 0) {
       for (const b of T.bloom) { this.pass(b, 'down', DOWN, src, null, [0, 0, 0, 0]); src = b; }
       for (let i = 3; i >= 0; i--) { this.pass(T.up[i], 'up', UP, src, T.bloom[i], [0.9, 0, 0, 0]); src = T.up[i]; }

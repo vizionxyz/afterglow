@@ -12,6 +12,26 @@ mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
 vec2 h2(vec2 i){float n=dot(i,vec2(1.,57.));return vec2(hash(n+.3),hash(n+71.7));}
 vec3 cells(vec2 p,float t){vec2 i=floor(p),f=fract(p);float a=9.,b=9.,id=0.;for(int y=-1;y<2;y++)for(int x=-1;x<2;x++){vec2 g=vec2(x,y),h=h2(i+g);vec2 d=g+.5+.4*sin(t+6.28*h)-f;float q=length(d);if(q<a){b=a;a=q;id=h.x;}else if(q<b)b=q;}return vec3(id,a,b-a);}
 `;
+/** Glowing five-point stars that drift towards you, shared by the Star shower visual and the star sky behind the player.
+ *  shower(place, depth travelled, layers, size, glow, softness, the four levels of the song, use the skin's colors, size of a pixel, how white the middle is): each layer is a grid of stars that comes closer and starts over far away. */
+export const STARS = `
+float h1(float n){n=fract(n*.1031);n*=n+33.33;n*=n+n;return fract(n);}
+float h2d(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec3 h3(vec2 p,float k){highp uvec3 v=uvec3(ivec3(int(p.x)+4096,int(p.y)+4096,int(k*10.)+64));v=v*1664525u+1013904223u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;v^=v>>16u;v.x+=v.y*v.z;v.y+=v.z*v.x;v.z+=v.x*v.y;return vec3(v>>8u)/16777216.;}
+float star5(vec2 p,float r){const vec2 a=vec2(.809017,-.587785),b=vec2(-.809017,-.587785);p.x=abs(p.x);p-=2.*max(dot(a,p),0.)*a;p-=2.*max(dot(b,p),0.)*b;p.x=abs(p.x);p.y-=r;vec2 e=.5*vec2(.587785,.809017)-vec2(0.,1.);float h=clamp(dot(p,e)/dot(e,e),0.,r);return length(p-e*h)*sign(p.y*e.x-p.x*e.y);}
+vec3 candy(float h){h*=7.;return h<1.?vec3(1.,.36,.62):h<2.?vec3(1.,.40,.34):h<3.?vec3(1.,.80,.30):h<4.?vec3(1.,.60,.36):h<5.?vec3(.26,.80,.86):h<6.?vec3(.70,.55,1.):vec3(1.,.90,.80);}
+vec3 shower(vec2 p,float T,int n,float size,float glow,float soft,vec4 mu,vec3 q0,vec3 q1,vec3 q2,float own,float px,float white){vec3 c=vec3(0);
+for(int l=0;l<n;l++){float k=float(l),z=T+k/float(n),lap=floor(z);z-=lap;float id=k*17.3+mod(lap,61.)*7.7,far=1.-z;
+float F=.78+8.4*far*far+1.5*far,A=smoothstep(0.,.13,z)*smoothstep(1.,.86,z);if(A<.003)continue;vec2 g=(p+vec2(sin(id)*.25,.30*z))*F+vec2(h1(id)*50.,h1(id+3.)*50.),b=floor(g-.5);
+for(int j=0;j<4;j++){vec2 i=b+vec2(j&1,j>>1);vec3 H=h3(i,id);float h=H.x;if(h>.46)continue;float v=H.y,w=H.z,r=(.055+.11*w*w)*size;vec2 f=g-i-.5-(vec2(w,h/.46)-.5)*.55;float R=dot(f,f),far2=min(.61,r*r*90.);if(R>far2)continue;R=sqrt(R/far2);
+float last=mix(.55,1.3,sqrt(sqrt(v))),near=smoothstep(last,last-.24,z)*smoothstep(1.,.80,z),live=A*smoothstep(last,last-.16,z);if(live<.003)continue;
+float e=v<.3?mu.x:v<.6?mu.y:v<.85?mu.z:mu.w,tw=.78+.22*sin(T*90.*(.4+w)+h*60.);r*=1.+e*.35;float t=(w-.5)*1.1+sin(T*20.+h*30.)*.12;float sn=t-t*t*t/6.,cs=1.-t*t*.5;vec2 s=vec2(cs*f.x-sn*f.y,sn*f.x+cs*f.y);
+float d=star5(s,r)-r*.16,ed=px*F+(soft*.9+(1.-near)*.10)*r;vec3 col=own>.5?(w<.34?q0:w<.67?q1:q2):candy(fract(h/.46*7.13));
+float m=smoothstep(ed,-ed,d),core=smoothstep(-r*.02,-r*.24,d),win=smoothstep(1.,.45,R);float o=max(d,0.)/r;
+c+=live*tw*(m*mix(col*1.05,vec3(1.,.97,.93)*1.25,core*.9*white)*(.85+e*.8)+col*win*glow*(.42*exp(-o*3.4)+.07*exp(-o*.9))*(.7+e*1.5));}}
+return c;}
+float dust(vec2 p,float T){float a=0.;for(int l=0;l<2;l++){float k=float(l);vec2 g=(p+vec2(T*(.3+k*.2),T*(1.1+k*.6)))*(15.+k*13.),i=floor(g),f=fract(g)-.5;float h=h2d(i+k*31.);if(h>.5)continue;float w=h2d(i+k*31.+7.);f-=(vec2(w,h*2.)-.5)*.8;a+=exp(-dot(f,f)*(140.+300.*w))*(.35+.65*w)*(.6+.4*sin(T*70.+h*70.));}return a;}
+`;
 export const MORE = {
   disc: ['Shock rings', 'Every sound leaves the middle as a ring', [R('sp', 'Speed', 0.3, 3, 0.05, 1), R('sym', 'Symmetry', 1, 12, 1, 3), R('soft', 'Contrast', 0.6, 3, 0.05, 1.5)], `
 float ra=length(p),a=abs(fract(atan(p.x,p.y)/(2.*PI)*uP[1]+uTime*.02)*2.-1.);float v=hist(a*.85+.02,ra*46./uP[0]);c=ramp(.12+v)*pow(v,uP[2])*2.6*exp(-ra*.35)+ramp(.9)*exp(-ra*9.)*(uBass+uBeat*.5);`],
@@ -107,4 +127,6 @@ float n=floor(uP[0]),a=atan(p.x,p.y)+uTime*uP[1],ra=length(p),st=2.*PI/n;float i
 c+=ramp(.4)*exp(-abs(ra-.36-uBnc*.03)*30.)*(.1+uBass*.7)*(1.-step(.4,length(c)));`],
   estack: ['Emoji stacks', 'A spectrum built out of emoji', [R('n', 'Columns', 6, 30, 1, 14), R('h', 'Height', 0.4, 2, 0.05, 1), O('mix', 'Columns are', ['One emoji each', 'Mixed'], 0)], `
 float A=uRes.x/uRes.y;float n=uP[0],s=2.*A/n;vec2 q=vec2(p.x+A,p.y+1.)/s,i=floor(q),f=fract(q)-.5;float rows=2./s,e=spec(abs(i.x/n*2.-1.+1./n)*.8+.02)*rows*1.9*uP[1];float on=clamp(e-i.y,0.,1.);if(on>.02){f.y+=(1.-on)*.3;vec4 t=emo(f/(.55+.4*on),uP[2]<.5?hash(i.x*3.7+1.):hash(dot(i,vec2(7.3,3.1))));c=t.rgb*t.a*(.7+uBnc*.12+.25*i.y/rows);}c+=ramp(.2+uv.x*.6)*exp(-uv.y*5.)*.12;`],
+  stars: ['Star shower', 'Glowing little stars drifting past you, each lit by its own part of the song', [R('sp', 'Speed', 0, 3, 0.05, 1), R('n', 'Stars', 3, 12, 1, 7), R('size', 'Size', 0.5, 2, 0.05, 1), R('glow', 'Glow', 0, 2, 0.05, 1), O('hue', 'Colors', ['Star candy', 'From the skin'], 0), O('dust', 'Fine dust', ['Off', 'On'], 1)], `
+float T=(uTime*.022+uPhase*.014)*uP[0];vec4 mu=vec4(uBass+uBeat*.3,spec(.22),spec(.45),spec(.72))*vec4(1.,1.1,1.2,1.3);p*=clamp(uRes.y/900.,.55,1.);c=shower(p*(1.-uBnc*.02),T,int(uP[1]),uP[2],uP[3],0.,mu,ramp(.45),ramp(.72),ramp(.95),uP[4],2./uRes.y,1.);if(uP[5]>.5)c+=vec3(1.,.82,.68)*dust(p,T)*(.35+uTreb*1.2);`],
 };
