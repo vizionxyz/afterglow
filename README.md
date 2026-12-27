@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/img/banner.jpg" alt="Afterglow, a music player that lights up with your songs"></p>
 
-<p align="center"><a href="https://github.com/vizionxyz/afterglow/releases/latest"><b>Download for Windows</b></a> &nbsp;·&nbsp; <a href="https://vizionxyz.github.io/afterglow/">Website</a> &nbsp;·&nbsp; <a href="https://github.com/vizionxyz/afterglow/issues">Report a problem</a></p>
+<p align="center"><a href="https://github.com/vizionxyz/afterglow/releases/latest"><b>Download for Windows</b></a> &nbsp;·&nbsp; <a href="https://vizionxyz.github.io/afterglow/">Website</a> &nbsp;·&nbsp; <a href="#set-up-spotify">Set up Spotify</a> &nbsp;·&nbsp; <a href="https://github.com/vizionxyz/afterglow/issues">Report a problem</a></p>
 
 Afterglow is a free music player for Windows. It plays your own files, your Spotify library or whatever else your PC is playing, and turns it into waveforms, visuals and light.
 
@@ -9,16 +9,16 @@ Afterglow is a free music player for Windows. It plays your own files, your Spot
 ## What it does
 
 - **Skins.** Nearly 300, and each one changes the colors, the buttons, the waveform and the background. You can also make your own.
-- **Visuals.** Layer them, add trails, fill them with emoji, or play award-winning AMVs in time with the song.
+- **Visuals.** Layer them, add trails, fill them with emoji, or play award-winning AMVs that bounce on the beat of your song.
 - **Galaxy.** Your songs become stars, grouped by how they feel. Click one and drift through songs that mix well with it.
 - **Clips.** Record a tall, square or wide video that looks like the app, ready to post.
 - **Lyrics.** Timed lyrics from online, or written by listening to your own files on your PC.
 - **Sound.** Pitch down to a single cent, an equalizer, slowed and reverb, nightcore, 8D and loops.
 - **Mini player.** A small strip with its own visualizer.
 
-| Moon Garden | Aurora |
+| Petal | Aurora |
 | --- | --- |
-| ![Moon Garden skin](docs/img/moon-garden.jpg) | ![Aurora skin](docs/img/aurora.jpg) |
+| ![Petal skin](docs/img/petal.jpg) | ![Aurora skin](docs/img/aurora.jpg) |
 | **Koi Pond** | **The Galaxy** |
 | ![Koi Pond skin](docs/img/koi-pond.jpg) | ![The Galaxy, with songs as stars](docs/img/galaxy.jpg) |
 
@@ -28,7 +28,30 @@ Afterglow is a free music player for Windows. It plays your own files, your Spot
 2. Run `Afterglow-Setup`.
 3. Windows may say it protected your PC, because the app isn't signed with a paid certificate. Choose **More info**, then **Run anyway**.
 
-It needs 64-bit Windows 10 or 11. Spotify playback needs Spotify Premium.
+It needs 64-bit Windows 10 or 11.
+
+## Set up Spotify
+
+Spotify asks everyone to use a free app key of their own. You do this once, and it takes a couple of minutes. You need Spotify Premium.
+
+1. In Afterglow, press **Connect Spotify…** in the list on the left. Each step below has its own button there.
+2. Open [Spotify's developer dashboard](https://developer.spotify.com/dashboard), sign in with your Spotify account and press **Create app**. Any name and description will do.
+3. Under **Redirect URIs**, add this address exactly as it is, then press **Add**:
+
+   ```
+   http://127.0.0.1:8754/callback
+   ```
+
+4. Tick **Web API**, agree to the terms and press **Save**.
+5. Open the app you just made, copy its **Client ID**, paste it into Afterglow and press **Connect**.
+6. Your browser opens. Say yes, and your playlists and liked songs show up in Afterglow.
+
+If something goes wrong:
+
+- **"Invalid redirect URI"** means the address in step 3 is a little different. It has to be `http`, not `https`, with `127.0.0.1` instead of `localhost`.
+- **You never need the Client Secret.** Don't paste it anywhere or share it.
+- **Sharing with friends:** everyone makes a key of their own. Spotify gives each person [one key for up to five people](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security).
+- **No Premium?** Turn on **PC audio** at the top of Afterglow instead. The visuals follow whatever Spotify is playing, with no setup.
 
 ## Updates
 
