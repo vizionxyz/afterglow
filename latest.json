@@ -1,5 +1,5 @@
 {
- "version": "1.4.3",
- "notes": "New logo, soft opening and closing sounds, round window buttons, clean slowed + reverb bass, a lot less memory for lyrics, and many fixes",
- "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.4.3.zip"
+ "version": "1.5.0",
+ "notes": "Listening parties with friends, a lyrics window where you fix any word or time, compare two songs, notes on the waveform, drag songs into FL Studio or Discord, sidebar categories that fold, and a nicer spotlight and grain",
+ "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.5.0.zip"
 }
