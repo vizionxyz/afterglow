@@ -26,27 +26,42 @@ function enter(id, name) {
   p.addEventListener('change', () => { if (g === p) show(); }); p.addEventListener('at', follow); p.addEventListener('song', follow); p.addEventListener('look', look); p.addEventListener('react', ({ detail }) => float(detail));
   p.addEventListener('over', ({ detail }) => { if (g !== p) return; shut(); door(detail === 'none' ? "This party isn't on right now" : 'The party is over', detail === 'none' ? 'Ask your friend for a new link.' : 'Thanks for listening together.'); link = null; $('link').hidden = false; $('link').value = ''; });
 }
-function shut() { stageOnly(false, ''); g = null; now = null; el.pause(); low = null; document.body.classList.remove('on', 'live'); document.title = 'Afterglow listening party'; }
+function shut() { stageOnly(false, ''); g = null; now = null; el.pause(); hushed(false); low = null; document.body.classList.remove('on', 'live'); document.title = 'Afterglow listening party'; }
 $('leave').onclick = () => { const p = g; shut(); p?.stop(); door('You left the party', 'You can join again any time.'); };
 
 /* ---------- the same moment as everyone else ---------- */
-/** iPhones make a tiny gap whenever the speed changes, so there the song may drift a little further before it is touched. */
-const sync = new Keep(/iPhone|iPad|Macintosh(?=.*Safari)(?!.*Chrome)/.test(navigator.userAgent) ? 0.045 : 0.025);
+const sync = new Keep(); let stop = 0, quiet = 0;
 const pitchy = (on) => { if (el.preservesPitch !== undefined) { if (el.preservesPitch !== on) el.preservesPitch = on; } else if (el.webkitPreservesPitch !== on) el.webkitPreservesPitch = on; }, speed = (r) => { if (Math.abs(el.playbackRate - r) > 2e-4) el.playbackRate = r; };
+/** The first song is put in place in silence, for three seconds at most. After that the sound is never touched, unless the host moves. */
+const hushed = (on) => { quiet = on ? performance.now() : 0; if (el.muted !== on) el.muted = on; };
 function follow() {
   if (!g || away) return; const a = g.state; if (!a) return; const s = g.songs.get(a.n); if (!s?.url) { if (now) el.pause(); show(); return; } const pos = g.spot(); if (pos === null) return; const want = Math.max(0, pos), t = performance.now();
-  if (cuts !== g.cuts) { cuts = g.cuts; moved = true; sync.start(); }
-  if (now !== s) { now = s; low = null; moved = false; sync.start(); el.src = s.url; el.currentTime = want; trust = t + 600; dress(s); show(); }
-  pitchy(!!a.keep); if (!a.on) { if (!el.paused) { el.pause(); el.currentTime = want; } show(); return; } if (want > (el.duration || 1e9) - 0.1) return;
-  if (el.paused) { if (t - tried < 700) return; tried = t; moved = false; sync.start(); el.currentTime = want + sync.jump; speed(a.rate); trust = t + 500; el.play().then(() => { blocked = false; show(); }, (e) => { if (e.name === 'NotAllowedError') { blocked = true; show(); } }); return; } if (t < trust || el.seeking || el.readyState < 3) return;
-  if (moved && Math.abs(want - el.currentTime) > 0.12) { moved = false; el.currentTime = want + sync.jump; trust = t + 500; return; } moved = false;
-  const k = sync.take(want - el.currentTime, t); if (k.jump) { el.currentTime = want + sync.jump; trust = t + 600; return; } speed(a.rate * k.rate);
+  if (quiet && (sync.set || t - quiet > 3000)) hushed(false);
+  if (cuts !== g.cuts) { cuts = g.cuts; moved = true; if (sync.set) sync.start(); }
+  if (now !== s) { const first = !now; now = s; low = null; moved = false; stop = 0; sync.start(first); hushed(first && a.on && want > 1); el.src = s.url; el.currentTime = want; trust = t + 600; dress(s); show(); }
+  if (a.rate !== 1) pitchy(!!a.keep); if (!a.on) { stop ||= t; if (!el.paused && t - stop >= 350) { el.pause(); el.currentTime = want; } show(); return; } stop = 0; /* A stop shorter than a blink is the host's player catching its breath. */ if (want > (el.duration || 1e9) - 0.1) return;
+  if (el.paused) { if (t - tried < 700) return; tried = t; moved = false; if (!quiet) sync.start(); el.currentTime = want + sync.jump; speed(a.rate); trust = t + 500; el.play().then(() => { blocked = false; if (quiet) quiet = performance.now(); show(); }, (e) => { if (e.name === 'NotAllowedError') { blocked = true; show(); } }); return; } speed(a.rate); if (t < trust || el.seeking || el.readyState < 3) return;
+  if (moved && Math.abs(want - el.currentTime) > 0.25) { moved = false; el.currentTime = want + sync.jump; trust = t + 500; return; } moved = false;
+  if (sync.take(want - el.currentTime, t)) { el.currentTime = want + sync.jump; trust = t + 500; }
 }
 setInterval(follow, 250); document.addEventListener('visibilitychange', () => { if (document.hidden) return; g?.ping(); follow(); awake(); });
 el.addEventListener('error', () => { if (now && el.src === now.url) { words(now.title || 'Untitled', "This browser can't play this song. An update usually fixes that."); } });
 for (const k of ['play', 'pause']) el.addEventListener(k, show);
 function step() { if (!g) return; if (blocked) { blocked = false; tried = 0; follow(); return; } away = !away; if (away) el.pause(); else { tried = 0; follow(); } show(); }
 $('step').onclick = step; if (navigator.mediaSession) for (const k of ['play', 'pause']) navigator.mediaSession.setActionHandler(k, step);
+
+/* ---------- how loud it is, only for you ---------- */
+/** iPhones ignore the volume of a plain audio element. There the sound goes through a sound engine instead, but only from the moment someone moves the slider, so everybody else keeps the plain way, which can't be interrupted. */
+const fixed = (() => { const a = new Audio(); a.volume = 0.5; return a.volume !== 0.5; })(); let vol = 1, eng = null, knob = null; try { const v = parseFloat(localStorage.getItem('party-volume')); if (v >= 0 && v <= 1) vol = v; } catch { /* Fine without. */ }
+function route() {
+  if (!fixed || vol === 1 && !eng) return; eng ||= new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'playback' }); const go = () => { if (eng.state !== 'running' || knob) return; try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* Older iPhones. */ } knob = eng.createGain(); knob.gain.value = vol * vol; eng.createMediaElementSource(el).connect(knob).connect(eng.destination); };
+  if (eng.state === 'running') go(); else eng.resume().then(go).catch(() => {});
+}
+function loud(v) { vol = Math.max(0, Math.min(1, v)); if (!fixed) el.volume = vol * vol; else { route(); if (knob) knob.gain.setTargetAtTime(vol * vol, eng.currentTime, 0.02); } $('vol').value = Math.round(vol * 100); $('vol').style.setProperty('--v', `${vol * 100}%`); $('spk').classList.toggle('low', vol > 0 && vol < 0.5); $('spk').classList.toggle('mute', vol === 0); try { localStorage.setItem('party-volume', vol); } catch { /* Fine without. */ } }
+// A phone only lets the sound engine start inside a tap, and stops it during a call.
+for (const k of ['pointerdown', 'pointerup', 'touchend', 'click']) addEventListener(k, () => { if (g && fixed && (vol < 1 || eng) && (!knob || eng.state !== 'running')) route(); }, { passive: true }); document.addEventListener('visibilitychange', () => { if (!document.hidden && eng && eng.state !== 'running') eng.resume().catch(() => {}); });
+const slider = (on) => { clearTimeout(slider.t); $('dock').classList.toggle('vol', on); $('spk').ariaExpanded = String(on); if (on) slider.t = setTimeout(() => slider(false), 4000); };
+$('spk').onclick = () => slider(!$('dock').classList.contains('vol')); $('vol').addEventListener('input', () => { loud($('vol').value / 100); slider(true); if (theater) peek(); }); $('dock').addEventListener('wheel', (e) => { if (!g) return; loud(vol - Math.sign(e.deltaY) * 0.05); slider(true); }, { passive: true });
 
 /* ---------- what you see ---------- */
 function show() {
@@ -73,7 +88,7 @@ async function colors(src) {
     if (gray > 540) return ['#cfd6e6', '#7f8bab']; const best = h.indexOf(Math.max(...h)); let two = -1, top = 0; h.forEach((v, k) => { const far = Math.min((k - best + 18) % 18, (best - k + 18) % 18); if (far >= 3 && v > top) { top = v; two = k; } }); const say = (k, l) => `hsl(${k * 20 + 10} 88% ${l}%)`; return [say(best, 66), say(top > h[best] * 0.12 ? two : (best + 15) % 18, 58)];
   } catch { return ['#ff8f5c', '#a95cff']; }
 }
-FACES.forEach((e) => { const b = document.createElement('button'); b.textContent = e; b.ariaLabel = `Send ${e} to everyone`; b.onclick = () => g?.react(e); $('dock').append(b); });
+loud(vol); FACES.forEach((e) => { const b = document.createElement('button'); b.textContent = e; b.ariaLabel = `Send ${e} to everyone`; b.onclick = () => g?.react(e); $('dock').append(b); });
 function float({ e, name }) {
   const st = $('stage'); if (!FACES.includes(e) || st.querySelectorAll('.face').length > 24) return; const f = document.createElement('div'), b = document.createElement('b'), n = document.createElement('span'); f.className = 'face'; b.textContent = e; n.textContent = name; f.append(b, n); f.style.left = `${6 + Math.random() * 74}%`; st.append(f); const x = (Math.random() - 0.5) * 80, y = st.clientHeight * 0.75;
   f.animate([{ opacity: 0, transform: 'translateY(30px) scale(.4)' }, { opacity: 1, transform: `translate(${x * 0.2}px,${-y * 0.2}px) scale(1.1)`, offset: 0.16 }, { opacity: 1, transform: `translate(${x * 0.6}px,${-y * 0.65}px)`, offset: 0.65 }, { opacity: 0, transform: `translate(${x}px,${-y}px) scale(.9)` }], { duration: 3200, easing: 'cubic-bezier(.2,.7,.3,1)' }).onfinish = () => f.remove();
@@ -103,6 +118,8 @@ function look() {
   s.params = {}; for (const k of [s.scene, ...s.extra.map((l) => l.scene)]) { const p = m.params?.[k]; if (p) s.params[k] = Object.fromEntries(SCENES[k].params.filter((q) => Number.isFinite(p[q.k])).map((q) => [q.k, q.opts ? num(Math.round(p[q.k]), 0, q.opts.length - 1, q.def) : num(p[q.k], q.min, q.max, q.def)])); } base = s.zoom; sized(size, false); tint();
 }
 /* ---------- how big it is, and theater mode ---------- */
+/** The zoom buttons stay out of sight until you touch the picture or move the mouse over it. */
+function hint() { document.body.classList.add('hint'); clearTimeout(hint.t); hint.t = setTimeout(() => document.body.classList.remove('hint'), 2600); } addEventListener('pointermove', (e) => { if (g && !e.target.closest?.('#card,.dock')) hint(); }, { passive: true }); addEventListener('pointerdown', () => { if (g) hint(); }, { passive: true });
 let base = 1, size = 1; const fingers = new Map(); let grip = 0, tap = null, seen2 = 0;
 function sized(z, say = true) { size = Math.max(0.4, Math.min(4, z)); if (Math.abs(size - 1) < 0.04) size = 1; if (flatOnly) viz.s.zoom = base * size; else { viz.s.zoom = Math.max(1, base); viz.view = size * Math.min(1, base); } if (say) { $('size').textContent = `${Math.round(size * 100)}%`; $('size').classList.add('on'); clearTimeout(sized.t); sized.t = setTimeout(() => $('size').classList.remove('on'), 900); } }
 $('in').onclick = () => { sized(size * 1.2); peek(); }; $('out').onclick = () => { sized(size / 1.2); peek(); }; const open = (e) => !e.target.closest('button,#card,#door,input,a') && g;
@@ -111,15 +128,26 @@ addEventListener('pointerdown', (e) => { if (!open(e)) return; fingers.set(e.poi
 addEventListener('pointermove', (e) => { const f = fingers.get(e.pointerId); if (!f) return; f[0] = e.clientX; f[1] = e.clientY; if (fingers.size === 2) sized(grip * apart()); });
 for (const k of ['pointerup', 'pointercancel']) addEventListener(k, (e) => { if (!fingers.delete(e.pointerId)) return; const p = tap; tap = null; if (k === 'pointerup' && p && e.timeStamp - p.t < 350 && Math.hypot(e.clientX - p.x, e.clientY - p.y) < 12) { if (e.timeStamp - seen2 < 320) sized(1); seen2 = e.timeStamp; if (theater) peek(document.body.classList.contains('peek')); } });
 addEventListener('wheel', (e) => { if (!open(e)) return; e.preventDefault(); sized(size * Math.exp(-e.deltaY * (e.deltaMode ? 16 : 1) * 0.0012)); }, { passive: false }); for (const k of ['gesturestart', 'dblclick']) addEventListener(k, (e) => e.preventDefault());
-let theater = false, by = '', lock = null; const flat = matchMedia('(orientation:landscape) and (max-height:520px) and (pointer:coarse)');
+let theater = false, by = '', lock = null;
 /** In theater mode the buttons come back for a moment when you tap. */
 function peek(off) { clearTimeout(peek.t); document.body.classList.toggle('peek', theater && !off); if (theater && !off) peek.t = setTimeout(() => peek(true), 3500); }
 async function awake() { try { if (theater && g && !document.hidden) lock ||= await navigator.wakeLock?.request('screen'); else { lock?.release(); lock = null; } lock?.addEventListener?.('release', () => { lock = null; }, { once: true }); } catch { lock = null; } }
+/** Phones: turning one sideways starts theater mode. When the phone is locked upright, or can't turn a page itself (iPhones), the page turns itself. tilt is 1 or -1 while it does. */
+const apple = /iPhone|iPad/.test(navigator.userAgent), phone = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 600, wide = () => innerWidth > innerHeight; let tilt = 0, held = 0, since = 0;
+function lean(d) { if (tilt === d) return; tilt = d; document.body.classList.toggle('side', !!d); document.body.classList.toggle('left', d < 0); setTimeout(() => paintWave(true), 60); }
 function stageOnly(on, how) {
-  if (on === theater || (on && !g)) return; theater = on; by = how; document.body.classList.toggle('theater', on); $('wide').ariaLabel = $('wide').title = on ? 'Leave theater mode' : 'Theater mode'; if (on) peek(); else peek(true); awake(); const r = document.documentElement;
-  if (on && how === 'button') r.requestFullscreen?.({ navigationUI: 'hide' }).then(() => screen.orientation?.lock?.('any').catch(() => {})).catch(() => {}); else if (!on && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+  if (on === theater || (on && !g)) return; theater = on; by = how; document.body.classList.toggle('theater', on); $('wide').ariaLabel = $('wide').title = on ? 'Leave theater mode' : 'Theater mode'; if (on) peek(); else { peek(true); lean(0); } awake(); const r = document.documentElement;
+  if (on && how === 'button') { const turn = () => { if (theater && phone && !wide()) lean(held || 1); }, full = r.requestFullscreen || r.webkitRequestFullscreen; if (!full) { turn(); return; } Promise.resolve(full.call(r, { navigationUI: 'hide' })).then(() => (phone ? screen.orientation.lock('landscape') : 0)).then(() => setTimeout(turn, 700), turn); }
+  else if (!on) { try { screen.orientation?.unlock?.(); } catch { /* It was never locked. */ } const x = document.exitFullscreen || document.webkitExitFullscreen; if (document.fullscreenElement || document.webkitFullscreenElement) Promise.resolve(x.call(document)).catch(() => {}); }
 }
-$('wide').onclick = () => stageOnly(!theater, 'button'); const turned = () => { if (flat.matches) stageOnly(true, 'turn'); else if (by === 'turn') stageOnly(false, ''); }; flat.addEventListener('change', turned); document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement && theater && by === 'button') { stageOnly(false, ''); turned(); } }); addEventListener('keydown', (e) => { if (e.target.matches?.('input') || !g) return; if (e.key === 'f') stageOnly(!theater, 'button'); else if (e.key === 'Escape') stageOnly(false, ''); else if (e.key === '+' || e.key === '=') sized(size * 1.15); else if (e.key === '-') sized(size / 1.15); });
+function turned() { if (!phone) return; if (wide()) { lean(0); if (!theater) stageOnly(true, 'turn'); else if (!document.fullscreenElement) by = 'turn'; } else if (by === 'turn' && !tilt) stageOnly(false, ''); }
+let asked = false; $('wide').onclick = () => { if (phone && !asked) { asked = true; try { window.DeviceMotionEvent?.requestPermission?.().catch(() => {}); } catch { /* Not here. */ } } stageOnly(!theater, 'button'); }; addEventListener('resize', turned); addEventListener('orientationchange', () => setTimeout(turned, 250)); for (const k of ['fullscreenchange', 'webkitfullscreenchange']) document.addEventListener(k, () => { if (!document.fullscreenElement && !document.webkitFullscreenElement && theater && by === 'button') stageOnly(false, ''); });
+/** Which way the phone is held, felt by its motion sensor. Only needed while the phone keeps the page upright. iPhones ask first, so there it starts with the first press of the theater button. */
+if (phone) addEventListener('devicemotion', (e) => {
+  const q = e.accelerationIncludingGravity; if (!g || !q || q.x === null) return; const x = Math.abs(q.x), y = Math.abs(q.y), to = x > 7 && y < 4 ? Math.sign(q.x) * (apple ? -1 : 1) : y > 7 && x < 4 ? 0 : held; if (to !== held) { held = to; since = e.timeStamp; return; } if (!since || e.timeStamp - since < 800) return; since = 0; if (wide()) return;
+  if (held && !theater) { stageOnly(true, 'turn'); lean(held); } else if (held && tilt) lean(held); else if (!held && tilt && by === 'turn') stageOnly(false, '');
+});
+addEventListener('keydown', (e) => { if (!g || (e.target.matches?.('input') && e.target.id !== 'vol')) return; if (e.key === 'f') stageOnly(!theater, 'button'); else if (e.key === 'Escape') stageOnly(false, ''); else if (e.key === '+' || e.key === '=') sized(size * 1.15); else if (e.key === '-') sized(size / 1.15); else if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { if (e.target.id === 'vol') return; e.preventDefault(); loud(vol + (e.key === 'ArrowUp' ? 0.05 : -0.05)); slider(true); } });
 /** The page wears the host's skin. Players from before 1.5.1 don't send it, and then the colors come from the cover. */
 const hex = (c) => typeof c === 'string' && /^#[\da-f]{6}$/i.test(c), light = (c) => { const [r, q, b] = [1, 3, 5].map((i) => (parseInt(c.slice(i, i + 2), 16) / 255) ** 2.2); return r * 0.2126 + q * 0.7152 + b * 0.0722; };
 function tint() {

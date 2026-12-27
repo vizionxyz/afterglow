@@ -87,7 +87,7 @@ export class Guest extends EventTarget {
   }
   /** Small differences between two reports are measuring noise and get averaged out. A large one means the host moved in the song. */
   steady(m) {
-    const a = this.state; if (!a || a.n !== m.n || !a.on || !m.on || a.rate !== m.rate) { this.cuts++; return m; } const at = a.at + ((m.h - a.h) / 1000) * a.rate, d = m.at - at; if (!(Math.abs(d) < 0.2)) { this.cuts++; return m; } return { ...m, at: at + d * 0.25 };
+    const a = this.state; if (!a || a.n !== m.n || !a.on || !m.on || a.rate !== m.rate) { this.cuts++; return m; } const at = a.at + ((m.h - a.h) / 1000) * a.rate, d = m.at - at; if (!(Math.abs(d) < 0.3)) { this.cuts++; return m; } return { ...m, at: at + d * 0.25 };
   }
   trim(n) { for (const [k, s] of this.songs) if (k < n - 3 && k !== this.state?.n) { if (s.url) { const u = s.url; setTimeout(() => URL.revokeObjectURL(u), 5000); } this.songs.delete(k); } }
   part({ n, i, bytes }) {
@@ -103,18 +103,18 @@ export class Guest extends EventTarget {
   stop() { clearInterval(this.beat); for (const s of this.songs.values()) if (s.url) URL.revokeObjectURL(s.url); this.songs.clear(); this.line.close(); }
 }
 
-/** Keeps a guest on the host's moment without anyone hearing it. A jump in the song is a gap in the sound, so after the start there are hardly any: the song runs a hair faster or slower until it fits, and the speed changes as seldom as it can. */
+/** Keeps a guest on the host's moment without anyone hearing it. Every jump and every change of speed can be a gap in the sound, so a song is put in place once, as it starts, and then left alone. Two clocks drift apart by a few hundredths of a second in a whole song, which nobody hears. */
 export class Keep {
-  constructor(near = 0.025) { this.near = near; this.jump = 0; this.start(); }
-  /** A new song, or the host moved: the first seconds may use a jump or two to find the place. */
-  start() { this.list = []; this.dir = 0; this.tries = 2; }
-  /** e: how far behind we are, in seconds. Says whether to jump now, and how fast to run. */
+  constructor(near = 0.03) { this.near = near; this.jump = 0; this.start(true); }
+  /** A new song, or the host moved. quiet: nobody hears it yet, so it may take a few tries to get it exactly right. */
+  start(quiet = false) { this.list = []; this.quiet = quiet; this.tries = quiet ? 4 : 1; this.set = false; this.err = 0; }
+  /** e: how far behind we are, in seconds. Says whether to jump now. */
   take(e, now) {
-    this.list.push(e); if (this.list.length > 7) this.list.shift(); const l = [...this.list].sort((a, b) => a - b), m = l[l.length >> 1], far = Math.abs(m); this.err = m; if (l.length < 4) return { jump: false, rate: this.rate };
-    if (far > (this.tries > 0 ? 0.07 : 0.45) && now - (this.last ?? -1e9) > (this.tries > 0 ? 900 : 8000)) { if (this.tries > 0) this.jump = Math.max(0, Math.min(0.5, this.jump + (far < 1 ? m : 0))); this.tries--; this.last = now; this.list = []; this.dir = 0; return { jump: true, rate: 1 }; }
-    if (this.dir ? m * this.dir < 0.006 : far > this.near) this.dir = this.dir ? 0 : Math.sign(m); this.fast = this.dir && (far > 0.12 || (this.fast && far > 0.05)); return { jump: false, rate: this.rate };
+    const l = this.list; l.push(e); if (l.length > 16) l.shift(); const s = [...l].sort((a, b) => a - b), m = this.err = s[s.length >> 1], far = Math.abs(m), learn = (k) => { if (far < 1) this.jump = Math.max(0, Math.min(0.5, this.jump + m * k)); };
+    if (!this.set) { if (l.length < 4) return false; if (this.tries > 0 && far > (this.quiet ? this.near : Math.max(0.12, this.near))) { learn(1); this.tries--; this.last = now; this.list = []; return true; } this.set = true; learn(0.5); return false; }
+    // Far off for four seconds in a row: the device was asleep or stood still. Only then is a jump better than leaving it.
+    if (l.length < 16 || !l.every((x) => x * m > 0 && Math.abs(x) > 0.3) || now - (this.last ?? -1e9) < 10000) return false; this.last = now; this.list = []; return true;
   }
-  get rate() { return 1 + this.dir * (this.fast ? 0.01 : 0.004); }
 }
 
 /* ---------- a smaller copy of big files: Opus sound in an Ogg file ---------- */
