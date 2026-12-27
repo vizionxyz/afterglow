@@ -1,5 +1,5 @@
 {
- "version": "1.6.1",
- "notes": "Your Discord profile can show the song you are playing, like Spotify does, with its cover and a button to join your party. Listening parties also work inside a Discord voice channel, and the music note only moves when your mouse is on it.",
- "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.6.1.zip"
+ "version": "1.6.2",
+ "notes": "Your Discord profile can show the song you are playing, like Spotify does, with its cover and a button to join your party. Listening parties also work inside a Discord voice channel, and the music note only moves when your mouse is on it. Settings now say whether Discord is showing your song.",
+ "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.6.2.zip"
 }
