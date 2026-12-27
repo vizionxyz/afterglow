@@ -1,6 +1,8 @@
 /** Visualizer: audio analysis, the scenes, layering, and a finishing pass (glow, trails, motion blur, bounce, mirrors, touch). */
 import { SHAPES, COUNT, SIDE, build } from './shapes.js';
 import { MORE, LIB, STARS } from './scenes.js';
+import { SKIES } from './skies.js';
+import { FIRE, Fire, FIRE_V, FIRE_F, PIC_V, PIC_F } from './fire.js';
 import { pic, sheet, split, EMOJI_SETS } from './emoji.js';
 
 const N = 256, HIST = 512, HRATE = 40, WAVE = 1024;
@@ -27,7 +29,7 @@ const R = (k, label, min, max, step, def) => ({ k, label, min, max, step, def })
 const O = (k, label, opts, def) => ({ k, label, opts, def });
 export const SCENES = {
   mood: { name: 'Mood glow', hint: 'Colors, light and movement picked from how the song feels', params: [R('glow', 'Light', 0.2, 2, 0.05, 1), R('flow', 'Movement', 0.1, 2.5, 0.05, 1), R('size', 'Softness', 0.5, 2.5, 0.05, 1.2)] },
-  video: { name: 'Video clips', hint: 'Your own clips, muted, with the speed matched to the song', params: [R('zoom', 'Zoom', 1, 2, 0.01, 1), R('tint', 'Color tint', 0, 1, 0.01, 0), R('punch', 'Beat flash', 0, 1, 0.01, 0.25), R('kick', 'Bounce on the beat', 0, 1.5, 0.05, 0.7), R('surge', 'Speed up on the beat', 0, 1, 0.05, 0.4)] },
+  video: { name: 'Video clips', hint: 'Anime edits and AMVs picked to suit the song and cut to its beat', params: [R('zoom', 'Zoom', 1, 2, 0.01, 1), R('tint', 'Skin colors', 0, 1, 0.01, 0), R('punch', 'Beat flash', 0, 1, 0.01, 0.25), R('kick', 'Bounce on the beat', 0, 1.5, 0.05, 0.7), R('surge', 'Speed up on the beat', 0, 1, 0.05, 0.4), O('look', 'Video look', ['As it is', 'Crisp', 'Dream', 'One color', 'Black and white', 'VHS'], 0), O('fill', 'Tall videos', ['With soft sides', 'Fill the screen'], 0), R('fx', 'Cut effects', 0, 1.5, 0.05, 1)] },
   milkdrop: { name: 'MilkDrop', hint: 'Hundreds of classic warping presets', params: [] },
   bars: { name: 'Spectrum', hint: 'Bars with falling peaks', params: [R('n', 'Bars', 12, 128, 1, 56), O('shape', 'Shape', ['Solid', 'LED blocks', 'Dots'], 0), O('by', 'Color by', ['Height', 'Pitch'], 0), O('refl', 'Reflection', ['Off', 'On'], 1), O('mir', 'Layout', ['Left to right', 'Mirrored'], 1)] },
   halo: { name: 'Halo', hint: 'Spectrum wrapped around a pulsing ring', params: [R('n', 'Rays', 24, 180, 2, 96), R('size', 'Ring size', 0.12, 0.36, 0.01, 0.23), R('spin', 'Spin', 0, 1, 0.01, 0.2)] },
@@ -48,7 +50,7 @@ export const SCENES = {
   blossom: { name: 'Blossom', hint: 'Petals that open with the bass', params: [R('n', 'Petals', 3, 14, 1, 6), R('lay', 'Layers', 2, 9, 1, 6), R('open', 'Open', 0.4, 1.6, 0.05, 1), R('spin', 'Spin', 0, 1, 0.01, 0.25)] },
   prism: { name: 'Kaleidoscope', hint: 'Folded silk, turning slowly', params: [R('n', 'Folds', 3, 16, 1, 6), R('zoom', 'Scale', 0.5, 3, 0.05, 1.3), R('sp', 'Flow', 0.1, 2, 0.05, 0.7)] },
   bokeh: { name: 'Bokeh', hint: 'Soft lights floating up, bouncing on the beat', params: [R('n', 'Lights', 10, 200, 5, 80), R('size', 'Size', 0.3, 2.5, 0.05, 1), R('sp', 'Rise', 0, 2, 0.05, 0.6)] },
-  sparks: { name: 'Fireworks', hint: 'A burst on every beat. Click to add your own', params: [R('size', 'Burst size', 0.3, 2.5, 0.05, 1), R('g', 'Gravity', 0, 2, 0.05, 0.7), R('w', 'Spark width', 0.5, 5, 0.1, 1.8)] },
+  sparks: FIRE,
   ridges: { name: 'Ridgelines', hint: 'Stacked lines, each a moment of the song', params: [R('n', 'Lines', 12, 48, 1, 32), R('h', 'Height', 0.2, 2.5, 0.05, 1.1), O('fill', 'Color', ['Line only', 'Glowing fill'], 1)] },
   spectrogram: { name: 'Spectrogram', hint: 'Every pitch over time', params: [R('sec', 'Seconds shown', 2, 12, 0.5, 7)] },
 };
@@ -61,11 +63,11 @@ for (const [k, q] of Object.entries(SHAPES)) SCENES['s-' + k] = { group: 'Shapes
 SCENES['s-text'] = { group: 'Shapes', name: 'My words', hint: 'Your name, a tag, a track title, whatever you type', params: shapeParams(WAVY) };
 SCENES['s-emoji'] = { group: 'Emoji', name: 'Emoji in 3D', hint: 'The first of your emoji, made of sixteen thousand points. Grab it and spin it', params: shapeParams(WAVY) };
 SCENES['s-logo'] = { group: 'Shapes', name: 'My logo', hint: 'Any picture turned into points. A PNG with a clear background works best', params: [...shapeParams(WAVY).slice(0, 5), O('own', 'Colors', ['From the picture', 'Match the visuals'], 0)] };
-export const DEFAULTS = { scene: 'horizon', palette: 'skin', glow: 0.7, trails: 0.45, ambient: 0.6, sens: 1, smooth: 0.6, beat: 0.6, quality: 1, fpsCap: 60, eco: true, auto: true, text: 'Afterglow', emoji: EMOJI_SETS.Party, logo: '', extra: [], arrange: 'stack', blur: 0.15, bounce: 0.6, sway: 0, zoom: 1, mirror: 0, speed: 1, hue: 0, drift: 0, sat: 1, bright: 1, mine: ['#3a1c71', '#d76d77', '#ffaf7b', '#fff4e0'], looks: [], showFps: false, cycle: 0, mdTime: 25, mdBlend: 3, mdShuffle: true, mdPreset: '', params: {} };
+export const DEFAULTS = { scene: 'horizon', palette: 'skin', glow: 0.7, trails: 0.45, ambient: 0.6, sens: 1, smooth: 0.6, beat: 0.6, quality: 1, fpsCap: 60, eco: true, auto: true, text: 'Afterglow', emoji: EMOJI_SETS.Party, logo: '', firePic: '', extra: [], arrange: 'stack', blur: 0.15, bounce: 0.6, sway: 0, zoom: 1, mirror: 0, speed: 1, hue: 0, drift: 0, sat: 1, bright: 1, mine: ['#3a1c71', '#d76d77', '#ffaf7b', '#fff4e0'], looks: [], showFps: false, cycle: 0, mdTime: 25, mdBlend: 3, mdShuffle: true, mdPreset: '', params: {} };
 
 const HEAD = `#version 300 es
 precision highp float; precision highp sampler2D;
-uniform sampler2D tSpec,tWave,tHist; uniform vec2 uRes; uniform float uTime,uPhase,uBnc,uBass,uMid,uTreb,uLevel,uBeat,uHead,uFrac; uniform vec3 uPal[4]; uniform float uP[6]; uniform vec4 uFeel; uniform mat3 uSpin; uniform float uTurn;
+uniform sampler2D tSpec,tWave,tHist; uniform vec2 uRes; uniform float uTime,uPhase,uBnc,uBass,uMid,uTreb,uLevel,uBeat,uHead,uFrac,uDay; uniform vec3 uPal[4]; uniform float uP[8]; uniform vec4 uFeel; uniform mat3 uSpin; uniform float uTurn;
 #define PI 3.14159265
 vec3 ramp(float t){t=clamp(t,0.,1.)*3.;return t<1.?mix(uPal[0],uPal[1],t):t<2.?mix(uPal[1],uPal[2],t-1.):mix(uPal[2],uPal[3],t-2.);}
 float spec(float x){return texture(tSpec,vec2(x,.125)).r;}
@@ -79,6 +81,8 @@ const QUAD = `#version 300 es
 void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-1.,0,1);}`;
 const FRAG = (body) => HEAD + `out vec4 o;\nvoid main(){vec2 uv=gl_FragCoord.xy/uRes;vec2 p=mat2(cos(uTurn),sin(uTurn),-sin(uTurn),cos(uTurn))*((gl_FragCoord.xy*2.-uRes)/uRes.y);vec3 c=vec3(0);\n${body}\no=vec4(c,1);}`;
 
+/** Skies of small, sharp things: they fill the whole stage, leave no trails and bring their own glow. */
+const CRISP = new Set(['m-stars', ...Object.keys(SKIES).map((k) => 'm-' + k)]);
 const BARS = FRAG(`
 float n=floor(uP[0]),fl=uP[3]>.5?.24:.1,x=(uv.x-.035)/.93;float side=step(0.,x)*step(x,1.);x=clamp(x,0.,.9999);
 if(uP[4]>.5)x=abs(x*2.-1.);x=min(x,.9999);
@@ -168,7 +172,29 @@ float dr=uFeel.x,T=uPhase*uP[1]*(.16+.34*dr);vec2 q=p*1.05;for(int i=1;i<5;i++){
 float f=.5+.5*sin(q.x*1.3+T*.5),g=.5+.5*cos(q.y*1.6-T*.4);c=ramp(f*.55+.03)*(.07+.36*g*g)*(.5+uLevel*1.6);
 for(int i=0;i<7;i++){float k=float(i),h=hash(k+3.),e=spec(k/7.*.8+.04);vec2 b=vec2(sin(T*(.4+h)+k*2.1)*uRes.x/uRes.y*.72,sin(T*(.35+h*.6)+k*1.3)*.6+(uFeel.z-.5)*.35+uBnc*(.05+.12*h));float s=uP[2]*(.15+.2*h)*(1.+e*.7),d=length(p-b);c+=ramp(.22+.78*fract(h*3.7))*(exp(-d*d/(s*s))*.42+s*.07/(d+.07))*(.22+e*1.5)*uP[0];}
 c+=ramp(.8)*exp(-abs(length(p)-(1.-uBeat)*1.7)*(4.+9.*dr))*uBeat*(.1+.35*dr)*uP[0];c*=.72+.45*uFeel.y;`);
-const VIDEO = FRAG(`float a=uFeel.w/(uRes.x/uRes.y);vec2 w=uv-.5;w*=a>1.?vec2(1./a,1.):vec2(1.,a);float K=uFeel.x*uP[3];w/=uP[0]*(1.+.025*uP[3]+K*.1+uFeel.z*uP[3]*.05);w+=vec2(uFeel.y*.012,-.014)*K;vec2 z=w*K*.016;vec3 v=vec3(texture(tMilk,w+z+.5).r,texture(tMilk,w+.5).g,texture(tMilk,w-z+.5).b);float l=dot(v,vec3(.3,.59,.11));v=mix(v,ramp(l)*1.1,uP[1]);v*=1.+max(uBeat*.6,uFeel.x)*uP[2]*.7;c=-log(1.-min(v,vec3(.985)))/1.45;`).replace('uniform vec2 uRes;', 'uniform sampler2D tMilk;uniform vec2 uRes;');
+/* Video clips. uCrop is the lit part of the picture, uCut how long ago the last cut was, its direction and its strength, uFlash a flash's kind and age. */
+const VIDEO_LIB = `uniform sampler2D tMilk,tSoft;uniform vec4 uCrop,uCut;uniform vec2 uFlash;uniform float uPxl;
+vec2 wrap(vec2 w){return 1.-abs(1.-mod(w,2.));}
+vec3 vid(vec2 w){return texture(tMilk,mix(uCrop.xy,uCrop.zw,clamp(wrap(w),.002,.998))).rgb;}`;
+const VIDEO = FRAG(`float A=uRes.x/uRes.y,a=uFeel.w/A,K=uFeel.x*uP[3],age=uCut.x,k=uCut.w*exp(-age*7.5);vec2 w=uv-.5;
+bool tall=uFeel.w<A*.55&&uP[6]<.5;w*=(a>1.)==!tall?vec2(1./a,1.):vec2(1.,a);
+w/=uP[0]*(1.+.025*uP[3]+K*.1+uFeel.z*uP[3]*.05+k*.22);w+=vec2(uFeel.y*.012,-.014)*K;
+if(k>.004){float s=sin(age*58.)*k;w+=uCut.yz*s*.085;float r=s*.05*uCut.y;w.x*=A;w=mat2(cos(r),sin(r),-sin(r),cos(r))*w;w.x/=A;}
+vec2 q=w+.5;float in1=1.;if(tall){vec2 e=smoothstep(vec2(.5),vec2(.497),abs(w));in1=e.x;}
+vec3 v;float bl=uCut.w*exp(-age*11.);
+if(uFlash.x>2.5&&uFlash.y<.12){float row=floor(uv.y*26.),n=hash(row+floor(uTime*24.));q.x+=(n-.5)*.16*step(.55,n)*(1.-uFlash.y/.12);}
+if(bl>.02){v=vec3(0);vec2 dir=uCut.yz*bl*.26;float j=hash21(gl_FragCoord.xy+fract(uTime)*61.)-.5;for(int i=0;i<12;i++)v+=vid(q+dir*((float(i)+.5+j)/12.-.5));v/=12.;}
+else{vec2 z=w*(K*.016+k*.03);if(uP[5]>4.5)z+=vec2(.0035,0);v=vec3(vid(q+z).r,vid(q).g,vid(q-z).b);}
+float l=dot(v,vec3(.3,.59,.11));int L=int(uP[5]+.5);
+if(L==1){vec2 t=vec2(uPxl);vec3 b=(vid(q+vec2(t.x,0))+vid(q-vec2(t.x,0))+vid(q+vec2(0,t.y))+vid(q-vec2(0,t.y)))*.25;if(bl<=.02)v+=clamp((v-b)*.9,-.12,.12);v=clamp(v,0.,1.);v=mix(v,v*v*(3.-2.*v),.62);l=dot(v,vec3(.3,.59,.11));v=mix(vec3(l),v,1.28)*vec3(.985,1.,1.035);}
+else if(L==2){vec3 b=vec3(0);for(int i=0;i<8;i++){float an=float(i)*.785+.4;b+=vid(q+vec2(cos(an)/A,sin(an))*(.012+.012*float(i&1)));}b/=8.;v=1.-(1.-v)*(1.-b*b*.62);v=mix(v,vec3(1.,.93,.97)*sqrt(max(v,0.)),.22);}
+else if(L==3){float mx=max(v.r,max(v.g,v.b)),mn=min(v.r,min(v.g,v.b)),sa=(mx-mn)/(mx+.02),wa=smoothstep(.02,.22,v.r-max(v.g,v.b)*.92);v=mix(vec3(smoothstep(.02,.92,l)),v*1.12,smoothstep(.34,.62,sa)*wa);}
+else if(L==4){v=vec3(smoothstep(.03,.9,l));}
+else if(L==5){float sc=.93+.07*sin(uv.y*uRes.y*1.6),n=hash21(floor(gl_FragCoord.xy/2.)+fract(uTime)*97.);v=mix(vec3(l),v,.82)*vec3(1.05,.99,.93)*sc+(n-.5)*.07;v=v*.93+.035;float tr=smoothstep(.985,1.,sin(uv.y*3.+uTime*.7));v+=tr*.09*n;}
+v=mix(v,ramp(l)*1.1,uP[1]);
+if(uFlash.y<.5){float fa=uFlash.y;if(uFlash.x<1.5)v=mix(v,vec3(1),.72*exp(-fa*13.));else if(uFlash.x<2.5&&fa<.085){vec2 t=vec2(uPxl)*1.6;vec3 gx=vid(q+vec2(t.x,0))-vid(q-vec2(t.x,0)),gy=vid(q+vec2(0,t.y))-vid(q-vec2(0,t.y));float e=smoothstep(.07,.34,length(gx)+length(gy));v=mix(vec3(.93),vec3(.03),e);}else if(uFlash.x<2.5)v=mix(v,vec3(1),.3*exp(-(fa-.085)*14.));}
+if(tall){vec2 s=uv-.5;s*=a>1.?vec2(1./a,1.):vec2(1.,a);vec3 b=texture(tSoft,wrap(s*.8+.5)).rgb;float edge=abs(w.x)-.5;b*=.5*(.62+.38*smoothstep(0.,.12,edge));if(uP[5]>3.5&&uP[5]<4.5)b=vec3(dot(b,vec3(.3,.59,.11)));v=mix(b,v,in1);}
+v*=1.+max(uBeat*.6,uFeel.x)*uP[2]*.7;c=-log(1.-min(v,vec3(.985)))/1.45;`).replace('out vec4 o;', () => VIDEO_LIB + 'float hash21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}out vec4 o;');
 const MILK = FRAG(`c=-log(1.-min(texture(tMilk,uv).rgb,vec3(.985)))/1.45;`).replace('uniform vec2 uRes;', 'uniform sampler2D tMilk;uniform vec2 uRes;');
 const SKY = FRAG(`
 if(uP[1]>.5){vec2 s=p-vec2(0,.42);float R=.47+uBass*.05,d=length(s);
@@ -191,7 +217,7 @@ const MESH_F = HEAD + `in vec2 g;in float h,z;out vec4 o;
 void main(){vec2 f=vec2(g.x,g.y/4.),w=fwidth(f),d=abs(fract(f-.5)-.5);vec2 l=1.-smoothstep(w*.6,w*1.7,d);
 l*=clamp(.55/max(w,vec2(1e-4)),0.,1.);float m=max(l.x,l.y),fog=exp(-(z-1.1)*.2);
 vec3 c=ramp(.12+h*1.15)*(m*(.55+h*1.5)+h*h*.35)*fog*(1.+uBeat*.3);o=vec4(c+uPal[0]*.012,1);}`;
-const LINE_V = HEAD + `uniform int uMode;uniform float uW;uniform vec4 uB[10];out float e,k;out float br;
+const LINE_V = HEAD + `uniform int uMode;uniform float uW;out float e,k;out float br;
 vec2 rot(vec2 v,float a){return mat2(cos(a),sin(a),-sin(a),cos(a))*v;}
 vec2 pt(int i,int ch){float t=float(i)/${WAVE - 1}.;vec2 s=texelFetch(tWave,ivec2(clamp(i,0,${WAVE - 1}),0),0).rg;float A=uRes.x/uRes.y;
 if(uMode==0){float v=ch==0?s.r:s.g,off=ch==0?.42:-.42;if(uP[2]<.5){v=(s.r+s.g)*.5;off=0.;}else v*=.62;return vec2((t*2.-1.)*A*1.02,off+v*.95*uP[1]);}
@@ -202,8 +228,6 @@ if(uMode==3){float id=float(gl_InstanceID),A=uRes.x/uRes.y;vec2 s=vec2(hash(id)*
 float st=.012+uBass*.09+uBeat*.10;float z1=zz*3.+.05,z2=z1+st*3.;a=s/z1*.55;b=s/z2*.55;br=smoothstep(1.,.75,zz)*(.35+1.1*(1.-zz));k=hash(id+.13);w*=.5+1.4*(1.-zz);}
 else if(uMode==4){int S=gl_InstanceID/120;float i=float(gl_InstanceID%120),n=floor(uP[0]),u=float(S)/n,A=uRes.x/uRes.y,T=uPhase*uP[3]*.45;vec2 q[2];for(int j=0;j<2;j++){float t=(i+float(j))/120.,x=t*2.-1.;float env=.35+.65*sin(t*PI);
 float y=sin(x*2.1+T+u*1.6)*.34+sin(x*3.7-T*1.3+u*3.1)*.16+sin(x*1.1+T*.6)*(u-.5)*1.1;y+=(hist(u*.85,abs(x)*46.)-.12)*.62*sin(t*22.+u*9.+T*4.)*env;q[j]=vec2(x*A*1.04,y*uP[1]*env*(1.+uBnc*.25));}a=q[0];b=q[1];k=.12+u*.85;br=.28+hist(u*.85,abs(i/60.-1.)*46.)*1.5;}
-else if(uMode==5){int B=gl_InstanceID/110;float i=float(gl_InstanceID%110);vec4 z=uB[B];float G=hash(i+z.w),H=hash(i+z.w+50.),an=G*6.2832,sp=(.35+.65*sqrt(H))*uP[0];vec2 v=vec2(cos(an),sin(an))*sp;vec2 q[2];for(int j=0;j<2;j++){float t=max(0.,z.z-float(j)*.045);float dr=(1.-exp(-t*2.3))/2.3;q[j]=z.xy+v*dr*2.1-vec2(0,uP[1]*t*t*.42);}
-a=q[0];b=q[1];float l=.9+hash(i+z.w+9.)*1.3;br=step(z.z,l)*pow(max(0.,1.-z.z/l),1.3)*2.*(.7+.5*sin(z.z*40.+i));k=.25+.75*hash(z.w+floor(i/37.));}
 else{int ch=gl_InstanceID/${WAVE - 1},i=gl_InstanceID%${WAVE - 1};a=pt(i,ch);b=pt(i+1,ch);float L=length(b-a);k=uMode==0?.3+.65*min(1.,abs(a.y-(uP[2]<.5?0.:ch==0?.42:-.42))*2.)
 :uMode==1?.25+length(a)*.8:.75;br=uMode==1?clamp(.035/(L+.02),.12,1.2):clamp(.05/(L+.02),.45,1.3);}
 vec2 d=b-a;float L=length(d);d=L>1e-6?d/L:vec2(1,0);float px=w*2./uRes.y;vec2 q=(end?b+d*px*.5:a-d*px*.5)+vec2(-d.y,d.x)*side*px*2.;
@@ -258,6 +282,9 @@ const TRAIL = PH + `void main(){vec2 v=gl_FragCoord.xy*px;vec3 s=texture(a,v).rg
 const ADD = PH + `uniform vec4 cell;void main(){o=vec4(texture(a,(gl_FragCoord.xy-cell.xy)/cell.zw).rgb*u.x,1);}`;
 const DOWN = PH + `void main(){vec2 v=gl_FragCoord.xy*px,h=px*.5;vec3 c=texture(a,v).rgb*4.+texture(a,v+h).rgb+texture(a,v-h).rgb+texture(a,v+vec2(h.x,-h.y)).rgb+texture(a,v-vec2(h.x,-h.y)).rgb;o=vec4(c/8.,1);}`;
 const UP = PH + `void main(){vec2 v=gl_FragCoord.xy*px,h=px;vec3 c=texture(a,v+vec2(h.x*2.,0)).rgb+texture(a,v-vec2(h.x*2.,0)).rgb+texture(a,v+vec2(0,h.y*2.)).rgb+texture(a,v-vec2(0,h.y*2.)).rgb+2.*(texture(a,v+h).rgb+texture(a,v-h).rgb+texture(a,v+vec2(h.x,-h.y)).rgb+texture(a,v-vec2(h.x,-h.y)).rgb);o=vec4(c/12.*u.x+texture(b,v).rgb,1);}`;
+const CROP = PH + `void main(){o=vec4(texture(a,mix(u.xy,u.zw,gl_FragCoord.xy*px)).rgb,1);}`;
+const SOFTEN = PH + `void main(){vec2 v=gl_FragCoord.xy*px;vec3 c=vec3(0);for(int y=-2;y<3;y++)for(int x=-2;x<3;x++)c+=texture(a,v+vec2(x,y)*.055).rgb;o=vec4(c/25.,1);}`;
+const FIRES = { v: FIRE_V(HEAD), f: FIRE_F(HEAD), pv: PIC_V(HEAD), pf: PIC_F(HEAD) };
 const FINAL = PH + `uniform vec4 v0,v1;
 float n(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}
 void main(){vec2 v=gl_FragCoord.xy*px;v=vec2((v.x-v0.w)/(1.-v0.w),v.y);float side=mix(1.,.3,smoothstep(0.,-.1,v.x));float A=px.y/px.x*(1.-v0.w);vec2 p=(v*2.-1.)*vec2(A,1.);
@@ -266,7 +293,7 @@ p=mat2(cos(v0.y),sin(v0.y),-sin(v0.y),cos(v0.y))*p/v0.z;vec2 w=p/vec2(A,1.)*.5+.
 vec3 c=texture(a,w).rgb;c+=texture(b,w).rgb*u.x;c*=side;
 float g=dot(c,vec3(.3,.59,.11));c=max(mix(vec3(g),c,v1.x),0.)*v1.y;float M=max(c.r,max(c.g,c.b))+1e-5;c*=(1.-exp(-M*1.45))/M;c=mix(c,vec3(1),smoothstep(1.3,5.,M)*.55);
 float h=v1.z;if(abs(h)>.001){vec3 k=vec3(.57735);c=clamp(c*cos(h)+cross(k,c)*sin(h)+k*dot(k,c)*(1.-cos(h)),0.,1.);}
-vec2 q=v-.5;float vg=1.-dot(q,q)*.55;c=bg*vg*(1.-c)+c*mix(1.,vg,.5);c+=(n(gl_FragCoord.xy+u.y)-.5)/255.;o=vec4(c,v1.w>.5?clamp(max(c.r,max(c.g,c.b))*1.15,0.,1.):1.);}`;
+vec2 q=v-.5;float vg=1.-dot(q,q)*.55;c=bg*vg*(1.-c)+c*mix(1.,vg,.5);c+=(n(gl_FragCoord.xy+u.y)-.5)/255.;o=vec4(c,v1.w>.5?clamp(max(c.r,max(c.g,c.b))*(v1.w>1.5?1.:1.15),0.,1.):1.);}`;
 
 /** For the party page, where you set the size with your fingers: scales the drawing itself, so it stays sharp and never repeats at the sides. */
 function viewed(vs, fs) {
@@ -289,12 +316,12 @@ export class Visualizer {
     this.freq = new Float32Array(2048); this.wl = new Float32Array(2048); this.wr = new Float32Array(2048);
     this.wave = new Float32Array(WAVE * 2); this.bass = this.mid = this.treb = this.lvl = this.beat = 0;
     this.avg = 0.2; this.phase = 0; this.time = 0; this.head = 0; this.acc = 0; this.fps = 60;
-    this.bx = this.bv = this.inset = 0; this.fade = 0; this.bursts = Array.from({ length: 10 }, () => [0, 0, 99, 0]); this.bn = 0; this.lead = 0; this.drift = 0;
+    this.bx = this.bv = this.inset = 0; this.fade = 0; this.fire = new Fire(this); this.lead = 0; this.drift = 0;
     this.feel = [0.5, 0.5, 0.5]; this.moodPal = null; this.palNow = new Float32Array(12); this.moodNow = new Float32Array(12); this.auto = 1; this.slow = 0;
     this.spin = { q: [0, 0, 0, 1], v: [0, 0, 0], m: new Float32Array([1, 0, 0, 0, 1, 0, 0, 0, 1]), turn: 0, yaw: 0, held: false, at: 0, flat: false };
     this.initGL();
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.dead = true; });
-    canvas.addEventListener('webglcontextrestored', () => { this.dead = false; this.timer = this.query = undefined; this.asked = this.timing = false; this.initGL(); });
+    canvas.addEventListener('webglcontextrestored', () => { this.dead = false; this.timer = this.query = undefined; this.asked = this.timing = false; this.fire.tex = null; this.initGL(); });
   }
   initGL() {
     const gl = this.gl = this.cv.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, powerPreference: 'high-performance' });
@@ -311,7 +338,7 @@ export class Visualizer {
     this.tWave = tex(WAVE, 1, gl.RG16F, gl.RG, gl.CLAMP_TO_EDGE);
     this.tMilk = tex(1, 1, gl.R16F, gl.RED, gl.CLAMP_TO_EDGE); this.tVid = tex(1, 1, gl.R16F, gl.RED, gl.CLAMP_TO_EDGE);
     this.tHist = tex(N, HIST, gl.R16F, gl.RED, gl.REPEAT);
-    this.progs = {}; this.size = ''; this.targets = null;
+    this.progs = {}; this.size = ''; this.targets = null; this.soft = null;
   }
   prog(name, vs, fs) {
     if (this.progs[name]) return this.progs[name];
@@ -362,7 +389,7 @@ export class Visualizer {
   resize() {
     const r = this.scale, f = this.force, w = f ? f[0] : Math.max(2, Math.round(this.cv.clientWidth * r)), h = f ? f[1] : Math.max(2, Math.round(this.cv.clientHeight * r));
     // `lead` is the strip covered by the floating player. The visual is drawn beside it, so nothing is hidden or off center; a mirror image shows through the glass. A sky of stars just goes on behind it.
-    const inset = f || (this.s.scene === 'm-stars' && !this.s.extra.length) ? 0 : Math.round(Math.min(this.lead * r, w * 0.5)), id = `${w}x${h}x${inset}`; if (this.size === id) return;
+    const inset = f || (CRISP.has(this.s.scene) && !this.s.extra.length) ? 0 : Math.round(Math.min(this.lead * r, w * 0.5)), id = `${w}x${h}x${inset}`; if (this.size === id) return;
     this.size = id; this.inset = inset; if (this.cv.width !== w) this.cv.width = w; if (this.cv.height !== h) this.cv.height = h;
     const gl = this.gl;
     if (this.targets) { [this.targets.mix, ...this.targets.trail, ...this.targets.bloom, ...this.targets.up].forEach((t) => this.free(t)); }
@@ -394,11 +421,11 @@ export class Visualizer {
     const band = (a, b) => { let t = 0; for (let i = a; i < b; i++) t += this.level[i]; return t / (b - a); };
     this.bass = band(4, 60); this.mid = band(80, 165); this.treb = band(175, 250); this.lvl = band(0, N);
     const raw = this.bass;
-    if (raw > this.avg * 1.28 + 0.03 && this.beat < 0.35 && raw > 0.18) { this.beat = 1; this.bv += 5.5; this.onbeat?.(); this.pulse(); if (this.uses('sparks')) this.burst((Math.random() * 1.5 - 0.75) * this.cv.width / this.cv.height, Math.random() * 0.9 - 0.2); }
+    if (raw > this.avg * 1.28 + 0.03 && this.beat < 0.35 && raw > 0.18) { this.beat = 1; this.bv += 5.5; this.onbeat?.(); this.pulse(); if (this.uses('sparks')) this.fire.beat(); }
     this.avg += (raw - this.avg) * (1 - Math.exp(-dt * 3)); this.beat *= Math.exp(-dt * 7);
     // A springy value every scene can lean on: beats kick it, then it wobbles back to rest.
     for (let i = 0, h = dt / 4; i < 4; i++) { this.bv += (-190 * this.bx - 10.5 * this.bv) * h; this.bx += this.bv * h; }
-    for (const b of this.bursts) b[2] += dt * s.speed;
+    if (this.uses('sparks')) this.fire.step(dt * s.speed);
     // Hold the wave still by starting it at a rising zero crossing.
     let st = 0;
     for (let i = 1; i < 1000; i++) if (this.wl[i - 1] + this.wr[i - 1] <= 0 && this.wl[i] + this.wr[i] > 0) { st = i; break; }
@@ -417,11 +444,10 @@ export class Visualizer {
   uses(k) { return this.layers.some((l) => l.scene === k); }
   /** Every beat counts towards the next shape. */
   pulse() { if (!this.uses('s-shift')) return; const e = this.s.params['s-shift']?.every ?? 1; this.shift ||= { a: 'star', b: 'star', t: 1, n: 0 }; if (e < 4 && ++this.shift.n >= [4, 8, 16, 32][e]) this.morph(); }
-  burst(x, y) { this.bursts[this.bn++ % 10] = [x, y, 0, Math.random() * 500]; }
   /** A click on the picture, for the visuals that answer to one. x and y run 0..1 from the top left. */
   touch(x, y) {
     const l = this.inset / this.cv.width, A = (this.cv.clientWidth * (1 - l)) / this.cv.clientHeight, X = (((x - l) / (1 - l)) * 2 - 1) * A;
-    if (this.uses('sparks')) this.burst(X, 1 - y * 2); if (this.uses('s-shift')) this.morph();
+    if (this.uses('sparks')) this.fire.add(X, 1 - y * 2); if (this.uses('s-shift')) this.morph();
   }
   /** How a visual turns under your hand: 'solid' like a globe, 'disc' like a record, 'stand' like a model on a turntable, or not at all. */
   grip(k = this.layers.find((l) => GRIP(l.scene))?.scene) { return k ? GRIP(k) : null; }
@@ -466,11 +492,11 @@ export class Visualizer {
     gl.uniform2f(u.uRes ?? null, this.vw, this.vh); if (u.uView) gl.uniform3f(u.uView, ...this.sizeOf(this.now));
     const f = (n, v) => { if (u[n]) gl.uniform1f(u[n], v); };
     f('uTime', this.time); f('uBnc', this.bx * s.bounce * 1.5); f('uPhase', this.phase); f('uBass', this.bass * (0.5 + b)); f('uMid', this.mid); f('uTreb', this.treb); f('uLevel', this.lvl); f('uBeat', this.beat * b * 1.6);
-    f('uHead', this.head % HIST + HIST); f('uFrac', this.acc);
+    f('uHead', this.head % HIST + HIST); f('uFrac', this.acc); f('uDay', this.day && this.clear && !this.force ? 1 : 0);
     if (u.uSpin) gl.uniformMatrix3fv(u.uSpin, false, this.spin.m); if (u.uTurn) gl.uniform1f(u.uTurn, this.now === 'city' ? this.spin.yaw : ROUND.has(this.now) ? this.spin.turn : 0);
     if (u.uPal) gl.uniform3fv(u.uPal, this.now === 'mood' ? this.moodNow : this.palNow); if (u.uFeel) gl.uniform4f(u.uFeel, ...(this.now === 'video' ? this.video?.kick || [0, 0, 0] : this.feel), this.now === 'video' ? this.vidAspect || 1.78 : 0);
     if (u.tEmo) { gl.activeTexture(gl.TEXTURE9); if (this.emoSet !== s.emoji) { this.emoSet = s.emoji; this.tEmo ||= gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, this.tEmo); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, sheet(s.emoji)); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE); } gl.bindTexture(gl.TEXTURE_2D, this.tEmo); gl.uniform1i(u.tEmo, 9); }
-    if (u.uP) { const v = new Float32Array(6); SCENES[this.now].params.forEach((q, i) => { v[i] = this.param(q.k); }); gl.uniform1fv(u.uP, v); }
+    if (u.uP) { const v = new Float32Array(8); SCENES[this.now].params.slice(0, 8).forEach((q, i) => { v[i] = this.param(q.k); }); gl.uniform1fv(u.uP, v); }
     return u;
   }
   pass(dst, name, fs, a, b, u4) {
@@ -488,7 +514,6 @@ export class Visualizer {
   }
   lines(mode, width, count) {
     const gl = this.gl, u = this.use('line', LINE_V, LINE_F);
-    if (u.uB) gl.uniform4fv(u.uB, this.bursts.flat());
     gl.uniform1i(u.uMode, mode); gl.uniform1f(u.uW, width * this.scale * Math.max(1, this.cv.clientHeight / 700));
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count); gl.disable(gl.BLEND);
@@ -497,18 +522,18 @@ export class Visualizer {
     const gl = this.gl, quad = (n, f) => { this.use(n, QUAD, f); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     const pts = (mode, dot, n) => { const u = this.use('pts', PTS_V, PTS_F); gl.uniform1i(u.uMode, mode); gl.uniform1f(u.uDot, dot); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.POINTS, 0, n); gl.disable(gl.BLEND); };
-    if (this.now.startsWith('m-')) return quad(this.now, MORE_F[this.now] ||= FRAG(MORE[this.now.slice(2)][3]).replace('out vec4 o;', () => LIB + (this.now === 'm-stars' ? STARS : '') + 'out vec4 o;'));
+    if (this.now.startsWith('m-')) return quad(this.now, MORE_F[this.now] ||= FRAG(MORE[this.now.slice(2)][3]).replace('out vec4 o;', () => LIB + (this.now === 'm-stars' ? STARS : MORE[this.now.slice(2)][4] || '') + 'out vec4 o;'));
     if (this.now.startsWith('s-')) return this.shapes(this.now.slice(2));
     switch (this.now) {
       case 'milkdrop': { gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.tMilk); const u = this.use('milk', QUAD, MILK); gl.uniform1i(u.tMilk, 5); gl.drawArrays(gl.TRIANGLES, 0, 3); return undefined; }
       case 'mood': return quad('mood', MOOD);
-      case 'video': { const v = this.video?.frame(); if (!v) return quad('mood', MOOD); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.tVid); if (v.fresh) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, v.el); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); this.vidAspect = v.el.videoWidth / v.el.videoHeight; } const u = this.use('video', QUAD, VIDEO); gl.uniform1i(u.tMilk, 5); gl.drawArrays(gl.TRIANGLES, 0, 3); return undefined; }
+      case 'video': return this.clip();
       case 'galaxy': return pts(0, this.param('dot'), 14000);
       case 'sea': return pts(1, this.param('dot'), 18000);
       case 'knot': return pts(2, this.param('dot'), 15000);
       case 'bokeh': return pts(3, 1, this.param('n'));
       case 'ribbons': return this.lines(4, this.param('w'), 120 * Math.floor(this.param('n')));
-      case 'sparks': return this.lines(5, this.param('w'), 1100);
+      case 'sparks': return this.fire.draw(FIRES, this.scale * Math.max(1, this.cv.clientHeight / 700));
       case 'lava': return quad('lava', LAVA);
       case 'nebula': return quad('nebula', NEBULA);
       case 'blossom': return quad('blossom', BLOSSOM);
@@ -527,6 +552,17 @@ export class Visualizer {
       case 'orb': { const u = this.use('orb', ORB_V, ORB_F); gl.uniform1f(u.uDot, this.param('dot')); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); gl.drawArrays(gl.POINTS, 0, 16000); gl.disable(gl.BLEND); }
     }
     return undefined;
+  }
+  /** The video that is on, or the mood lights until there is one. */
+  clip() {
+    const gl = this.gl, V = this.video, v = V?.frame(); if (!v) { this.use('mood', QUAD, MOOD); gl.drawArrays(gl.TRIANGLES, 0, 3); return; } const { videoWidth: vw, videoHeight: vh } = v.el, [x0, y0, x1, y1] = v.crop || [0, 0, 1, 1];
+    gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.tVid); if (v.fresh) { gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, v.el); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); }
+    this.vidAspect = (vw * (x1 - x0)) / (vh * (y1 - y0)); const to = gl.getParameter(gl.FRAMEBUFFER_BINDING), at = gl.getParameter(gl.VIEWPORT); if (!this.soft) { this.soft = [this.target(96, 96), this.target(24, 24), this.target(48, 48)]; gl.bindFramebuffer(gl.FRAMEBUFFER, to); }
+    if (v.fresh && this.vidAspect < (this.vw / this.vh) * 0.55 && !this.param('fill')) { // Soft sides for tall videos: the same picture, made tiny and stretched back.
+      gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, null); this.pass(this.soft[0], 'clipcrop', CROP, { t: this.tVid }, null, [x0, 1 - y1, x1, 1 - y0]); this.pass(this.soft[1], 'down', DOWN, this.soft[0], null, [0, 0, 0, 0]); this.pass(this.soft[2], 'soften', SOFTEN, this.soft[1], null, [0, 0, 0, 0]); gl.bindFramebuffer(gl.FRAMEBUFFER, to); gl.viewport(...at);
+    }
+    const u = this.use('video', QUAD, VIDEO); gl.activeTexture(gl.TEXTURE5); gl.bindTexture(gl.TEXTURE_2D, this.tVid); gl.uniform1i(u.tMilk, 5); gl.activeTexture(gl.TEXTURE6); gl.bindTexture(gl.TEXTURE_2D, this.soft[2].t); gl.uniform1i(u.tSoft, 6);
+    gl.uniform4f(u.uCrop, x0, 1 - y1, x1, 1 - y0); gl.uniform4f(u.uCut, ...(V.cut || [9, 1, 0, 0])); gl.uniform2f(u.uFlash, ...(V.flash?.[1] < 0.6 ? V.flash : [0, 9])); gl.uniform1f(u.uPxl, 1.2 / Math.max(480, vh)); gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
   /** The points of one shape, made the first time it is needed. */
   cloud(key) {
@@ -570,17 +606,17 @@ export class Visualizer {
     });
     const [prev, next] = T.trail; T.trail.reverse();
     // Trails and blur are stated per 1/60 s, so they look the same at any refresh rate. fade dissolves one scene into the next.
-    const f = dt * 60, milk = s.scene === 'milkdrop' || s.scene === 'video', sharp = s.scene === 'm-stars' && !s.extra.length, keep = s.trails > 0 && !milk && !sharp ? (0.55 + 0.43 * s.trails) ** f : 0; this.fade *= Math.exp(-dt * 3.2);
+    const f = dt * 60, milk = s.scene === 'milkdrop' || s.scene === 'video', sharp = CRISP.has(s.scene) && !s.extra.length, keep = s.trails > 0 && !milk && !sharp ? (0.55 + 0.43 * s.trails) ** f : 0; this.fade *= Math.exp(-dt * 3.2);
     const blur = Math.max(s.blur > 0 ? (s.blur * 0.8) ** f : 0, this.fade > 0.02 ? Math.min(0.97, this.fade) ** f : 0);
     this.pass(next, 'trail', TRAIL, T.mix, prev, [keep, 1, blur, 0]);
-    let src = next; const glow = s.glow * (milk ? 0.35 : sharp ? 0.45 : 1); // Stars bring their own glow, and stay crisp.
+    let src = next; const glow = s.glow * (milk ? 0.35 : sharp ? (this.day && this.clear ? 0.12 : 0.45) : 1); // Stars bring their own glow, and stay crisp.
     if (glow > 0) {
       for (const b of T.bloom) { this.pass(b, 'down', DOWN, src, null, [0, 0, 0, 0]); src = b; }
       for (let i = 3; i >= 0; i--) { this.pass(T.up[i], 'up', UP, src, T.bloom[i], [0.9, 0, 0, 0]); src = T.up[i]; }
     }
     const { p, u } = this.prog('final', QUAD, FINAL); gl.useProgram(p);
     gl.uniform4f(u.v0, s.mirror, s.sway * 0.14 * Math.sin(this.time * 0.31), s.zoom * (1 + s.sway * 0.12), this.inset / this.cv.width);
-    gl.uniform4f(u.v1, s.sat, s.bright, s.hue * 6.2832 + this.drift * 0.6, this.clear && !this.force ? 1 : 0);
+    gl.uniform4f(u.v1, s.sat, s.bright, s.hue * 6.2832 + this.drift * 0.6, this.clear && !this.force ? (this.day ? 2 : 1) : 0);
     this.pass(null, 'final', FINAL, next, src, [glow * 0.42, this.time % 10, 0, 0]); this.clock(false);
   }
   /** Asks the graphics card how long the picture took, for one frame in eight. */
