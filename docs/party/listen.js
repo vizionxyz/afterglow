@@ -3,8 +3,9 @@ import { Guest, Keep, readLink } from './party.js';
 import { Visualizer, SCENES } from './viz.js';
 import { Flat, FLAT } from './flat.js';
 import { Club, beats } from './club.js';
+import * as discord from './discord.js';
 const $ = (id) => document.getElementById(id), FACES = ['🔥', '❤️', '🤯', '😭', '💀', '👏'], local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname), calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
-const SERVER = (local && new URLSearchParams(location.search).get('server')) || document.querySelector('[name=party-server]').content;
+const SERVER = (local && new URLSearchParams(location.search).get('server')) || discord.server || document.querySelector('[name=party-server]').content;
 const ICON = { pause: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4.5" width="4.4" height="15" rx="1.6"/><rect x="13.6" y="4.5" width="4.4" height="15" rx="1.6"/></svg>', play: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.2c0-1.1 1.2-1.7 2.1-1.1l9.2 6.3c.8.6.8 1.7 0 2.3l-9.2 6.3c-.9.6-2.1 0-2.1-1.1z"/></svg>' };
 // The song plays through a plain audio element, so it keeps going when a phone's screen turns off.
 const el = new Audio(); el.preload = 'auto';
@@ -14,9 +15,19 @@ const words = (t, a = '') => { if ($('title').textContent !== t) $('title').text
 
 /* ---------- the front door ---------- */
 try { $('name').value = localStorage.getItem('party-name') || ''; } catch { /* Private window. */ }
-let link = readLink(location.hash); $('link').hidden = !!link; if (!link) $('head').textContent = 'Join a listening party'; if (!SERVER) { door('Parties open soon', 'Listening parties are almost ready. Check back in a bit.'); for (const i of ['link', 'name', 'join']) $(i).hidden = true; }
-if (link && SERVER && /Windows NT/.test(navigator.userAgent)) { $('app').hidden = false; $('app').onclick = () => { location.href = `afterglow://party/${link.room}.${link.key}`; $('note').textContent = "Afterglow should open now. If it doesn't, press Join the party to listen here."; }; }
+let link = readLink(location.hash) || (discord.inside ? readLink(discord.given) : null); $('link').hidden = !!link; if (!link) $('head').textContent = 'Join a listening party'; if (!SERVER) { door('Parties open soon', 'Listening parties are almost ready. Check back in a bit.'); for (const i of ['link', 'name', 'join']) $(i).hidden = true; }
+if (link && SERVER && !discord.inside && /Windows NT/.test(navigator.userAgent)) { $('app').hidden = false; $('app').onclick = () => { location.href = `afterglow://party/${link.room}.${link.key}`; $('note').textContent = "Afterglow should open now. If it doesn't, press Join the party to listen here."; }; }
 addEventListener('hashchange', () => location.reload());
+/* In a Discord call: whoever comes first pastes the party link, and it reaches everyone else in the call by itself. */
+let dead = '';
+async function called() {
+  if (g || link) return; const l = await discord.recall(SERVER), id = l !== dead && readLink(l); if (g || link || !id) return;
+  link = id; $('link').hidden = true; $('head').textContent = "There's a party in this call"; $('note').textContent = 'Everyone hears the same song at the same moment.';
+}
+if (discord.inside) {
+  discord.hello(); document.body.classList.add('call'); $('about').onclick = (e) => { e.preventDefault(); discord.openOut('https://vizionxyz.github.io/afterglow/'); };
+  if (!link) $('note').textContent = 'Paste the link from Afterglow. Everyone in this call gets it too.'; called(); setInterval(() => { if (!document.hidden) called(); }, 4000);
+}
 $('door').addEventListener('submit', (e) => {
   e.preventDefault(); const id = link || readLink($('link').value); if (!id) { $('note').textContent = "That doesn't look like a party link."; $('link').focus(); return; } const name = $('name').value.trim() || 'Someone'; try { localStorage.setItem('party-name', name); } catch { /* Fine without. */ }
   el.src = hush(); el.play().catch(() => {}); enter(id, name); // Playing silence inside the tap is what lets a phone play the songs later.
@@ -24,8 +35,8 @@ $('door').addEventListener('submit', (e) => {
 function hush() { const n = 800, b = new Uint8Array(44 + n).fill(128), v = new DataView(b.buffer), s = (o, t) => [...t].forEach((c, i) => { b[o + i] = c.charCodeAt(0); }); s(0, 'RIFF'); v.setUint32(4, 36 + n, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true); v.setUint32(24, 8000, true); v.setUint32(28, 8000, true); v.setUint16(32, 1, true); v.setUint16(34, 8, true); s(36, 'data'); v.setUint32(40, n, true); return URL.createObjectURL(new Blob([b], { type: 'audio/wav' })); }
 function enter(id, name) {
   const p = g = new Guest(SERVER, id, name); now = null; away = false; $('door').hidden = true; $('room').hidden = false; words('Connecting…'); show(); look(); document.body.classList.add('live'); turned(); if (wants) dance(true);
-  p.addEventListener('change', () => { if (g === p) show(); }); p.addEventListener('at', follow); p.addEventListener('song', follow); p.addEventListener('look', look); p.addEventListener('react', ({ detail }) => float(detail));
-  p.addEventListener('over', ({ detail }) => { if (g !== p) return; shut(); door(detail === 'none' ? "This party isn't on right now" : 'The party is over', detail === 'none' ? 'Ask your friend for a new link.' : 'Thanks for listening together.'); link = null; $('link').hidden = false; $('link').value = ''; });
+  let told = !discord.inside; p.addEventListener('change', () => { if (g === p) show(); if (!told && p.on) { told = true; discord.share(SERVER, `${id.room}.${id.key}`); } }); p.addEventListener('at', follow); p.addEventListener('song', follow); p.addEventListener('look', look); p.addEventListener('react', ({ detail }) => float(detail));
+  p.addEventListener('over', ({ detail }) => { if (g !== p) return; shut(); dead = `${id.room}.${id.key}`; door(detail === 'none' ? "This party isn't on right now" : 'The party is over', detail === 'none' ? 'Ask your friend for a new link.' : 'Thanks for listening together.'); link = null; $('link').hidden = false; $('link').value = ''; });
 }
 function shut() { stageOnly(false, ''); g = null; now = null; el.pause(); hushed(false); low = null; document.body.classList.remove('on', 'live'); document.title = 'Afterglow listening party'; }
 $('leave').onclick = () => { const p = g; shut(); p?.stop(); door('You left the party', 'You can join again any time.'); };
