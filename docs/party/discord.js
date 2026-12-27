@@ -1,8 +1,8 @@
-/** The party page as an activity inside a Discord call. Discord shows the page in a frame and passes everything through its own address, so the page talks to the server by way of "/party" there. */
+/** The party page as an activity inside a Discord call. Discord shows the page in a frame and passes everything through its own address, so the page talks to the server by way of "/live" there. */
 const q = new URLSearchParams(location.search), HOME = /^(\d+)\.discordsays\.com$/.exec(location.hostname), local = /^(localhost|127\.0\.0\.1)$/.test(location.hostname);
 const FROM = /^https:\/\/((ptb|canary)\.)?discord(app)?\.com$/, call = q.get('instance_id') || '';
 export const inside = !!((HOME || local) && q.get('frame_id') && call);
-export const server = HOME ? `wss://${location.host}/party` : '';
+export const server = HOME ? `wss://${location.host}/live` : '';
 /** The party this was opened with, when it came from a party's own Discord link. */
 export const given = q.get('custom_id') || '';
 const tell = (op, m) => (parent.opener || parent).postMessage([op, m], document.referrer || '*');
