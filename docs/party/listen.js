@@ -45,9 +45,11 @@ $('leave').onclick = () => { const p = g; shut(); p?.stop(); door('You left the 
 const sync = new Keep(); let stop = 0, quiet = 0;
 const pitchy = (on) => { if (el.preservesPitch !== undefined) { if (el.preservesPitch !== on) el.preservesPitch = on; } else if (el.webkitPreservesPitch !== on) el.webkitPreservesPitch = on; }, speed = (r) => { if (Math.abs(el.playbackRate - r) > 2e-4) el.playbackRate = r; };
 /** The first song is put in place in silence, for three seconds at most. After that the sound is never touched, unless the host moves. */
-const hushed = (on) => { quiet = on ? performance.now() : 0; if (el.muted !== on) el.muted = on; };
+const hushed = (on) => { quiet = on ? performance.now() : 0; dub(); };
+/** When Afterglow's bot already plays the music in this very call, the page stays silent and only shows the visuals. */
+const bot = () => !!(discord.inside && g?.voice && g.voice === discord.channel), dub = () => { const m = !!quiet || bot(); if (el.muted !== m) el.muted = m; };
 function follow() {
-  if (!g || away) return; const a = g.state; if (!a) return; const s = g.songs.get(a.n); if (!s?.url) { if (now) el.pause(); show(); return; } const pos = g.spot(); if (pos === null) return; const want = Math.max(0, pos), t = performance.now();
+  if (!g || away) return; dub(); const a = g.state; if (!a) return; const s = g.songs.get(a.n); if (!s?.url) { if (now) el.pause(); show(); return; } const pos = g.spot(); if (pos === null) return; const want = Math.max(0, pos), t = performance.now();
   if (quiet && (sync.set || t - quiet > 3000)) hushed(false);
   if (cuts !== g.cuts) { cuts = g.cuts; moved = true; if (sync.set) sync.start(); }
   if (now !== s) { const first = !now; now = s; low = null; moved = false; stop = 0; sync.start(first); hushed(first && a.on && want > 1); el.src = s.url; el.currentTime = want; trust = t + 600; dress(s); show(); }
@@ -79,7 +81,7 @@ $('spk').onclick = () => slider(!$('dock').classList.contains('vol')); $('vol').
 function show() {
   if (!g) return; const a = g.state, s = a && g.songs.get(a.n), stop = away || blocked; $('host').textContent = g.host ? `${g.host}'s party` : 'Listening party'; if ($('step').dataset.i !== String(stop)) { $('step').dataset.i = stop; $('step').innerHTML = stop ? ICON.play : ICON.pause; $('step').ariaLabel = stop ? 'Listen' : 'Pause for me'; }
   crowd(); const l = [g.host, ...g.who].filter(Boolean), few = innerWidth < 560 ? 2 : 5, key = l.join('|'); if ($('pals').dataset.k !== key) { $('pals').dataset.k = key; $('pals').title = l.join(', '); $('pals').replaceChildren(...l.slice(0, few).map((n) => { let k = 0; for (const c of n) k = (k * 31 + c.codePointAt(0)) % 360; const i = document.createElement('i'); i.textContent = [...n][0].toUpperCase(); i.style.setProperty('--t', `${(k % 9) * 14 - 56}deg`); return i; }), ...(l.length > few ? [Object.assign(document.createElement('i'), { textContent: `+${l.length - few}` })] : [])); }
-  if (!g.on && !s?.url) words(g.host ? 'Waiting for the host…' : 'Connecting…'); else if (!s) words('Waiting for the first song…'); else if (!s.url) words(s.title || 'Untitled', `Getting the song, ${Math.round((1 - s.left / s.parts) * 100)}%`); else words(s.title || 'Untitled', blocked ? 'Press play to listen' : !g.on ? 'Connecting again…' : away ? 'Paused for you. The party goes on.' : a.on ? [s.artist, s.album].filter(Boolean).join(' · ') : `${g.host || 'The host'} paused`);
+  if (!g.on && !s?.url) words(g.host ? 'Waiting for the host…' : 'Connecting…'); else if (!s) words('Waiting for the first song…'); else if (!s.url) words(s.title || 'Untitled', `Getting the song, ${Math.round((1 - s.left / s.parts) * 100)}%`); else words(s.title || 'Untitled', blocked ? 'Press play to listen' : !g.on ? 'Connecting again…' : away ? 'Paused for you. The party goes on.' : a.on ? [s.artist, s.album].filter(Boolean).join(' · ') || (bot() ? 'The sound comes from the call' : '') : `${g.host || 'The host'} paused`);
   const q = g.info && a && g.info.n === a.n ? g.info : null, chips = q ? [q.mood, q.key, q.bpm && `${q.bpm} BPM`].filter(Boolean) : [], k = chips.join('|'); if ($('chips').dataset.k !== k) { $('chips').dataset.k = k; $('chips').replaceChildren(...chips.map((c) => Object.assign(document.createElement('span'), { textContent: c }))); } $('next').textContent = q?.next ? `Next: ${q.next}` : '';
 }
 const RATE = 24000;

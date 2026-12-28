@@ -47,7 +47,7 @@ export class Host extends EventTarget {
     else if (m.t === 'need' && Array.isArray(m.parts)) this.again(g, m.n, m.parts.slice(0, 64));
     else if (m.t === 'react' && g.name && performance.now() > g.due) { g.due = performance.now() + 150; this.react(say(m.e, 8), g.name); }
   }
-  react(e, name = this.api.name()) { this.line.send({ t: 'react', e, name }); this.dispatchEvent(new CustomEvent('react', { detail: { e, name } })); }
+  react(e, name = this.api.name()) { if (this.on) this.line.send({ t: 'react', e, name }); this.dispatchEvent(new CustomEvent('react', { detail: { e, name } })); }
   async again(g, n, parts) { const s = this.songs.find((x) => x.n === n); if (!s?.bytes || g.busy) return; g.busy = true; try { for (const i of parts) { if (!(i >= 0 && i < s.parts)) continue; while (this.line.full) await wait(20); await this.line.part(n, i, s.bytes.subarray(i * PART, (i + 1) * PART), g.id); } } finally { g.busy = false; } }
   /** Gets a song to everybody. Resolves to its number, or 0 if it can't be sent. */
   share(track) {
@@ -77,7 +77,7 @@ export class Guest extends EventTarget {
     if (m.t === 'pong') { const b = performance.now(), p = { trip: b - m.a, off: m.h - (m.a + b) / 2 }; if (!(p.trip >= 0)) return; this.lined(p); }
     else if (m.t === 'song' && !this.songs.has(m.n) && m.parts > 0 && m.parts < 600) { this.songs.set(m.n, { ...m, title: say(m.title, 200), artist: say(m.artist, 200), album: say(m.album, 200), pic: /^data:image\/(jpeg|webp|png);base64,/.test(m.pic || '') ? m.pic : '', bits: new Array(m.parts), left: m.parts, late: performance.now() }); this.trim(m.n); this.change(); }
     else if (m.t === 'at') { this.state = this.steady(m); this.dispatchEvent(new Event('at')); } else if (m.t === 'people') { this.host = say(m.host, 24); this.who = (m.who || []).slice(0, 20).map((x) => say(x, 24)); this.change(); }
-    else if (m.t === 'info') { this.info = { n: m.n, mood: say(m.mood, 24), key: say(m.key, 12), bpm: +m.bpm || 0, next: say(m.next, 200) }; this.change(); } else if (m.t === 'look') { this.look = m; this.dispatchEvent(new Event('look')); }
+    else if (m.t === 'info') { this.info = { n: m.n, mood: say(m.mood, 24), key: say(m.key, 12), bpm: +m.bpm || 0, next: say(m.next, 200) }; this.change(); } else if (m.t === 'voice') { this.voice = say(m.ch, 30); this.change(); this.dispatchEvent(new Event('at')); } else if (m.t === 'look') { this.look = m; this.dispatchEvent(new Event('look')); }
     else if (m.t === 'react') this.dispatchEvent(new CustomEvent('react', { detail: { e: say(m.e, 8), name: say(m.name, 24) } }));
   }
   /** The quickest answer tells the difference between the two clocks best. It is followed gently, because one odd answer must not move the music. */
