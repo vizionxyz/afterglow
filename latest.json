@@ -1,5 +1,5 @@
 {
- "version": "1.10.0",
- "notes": "Discover finds new songs, albums and artists for you. Heart songs on Spotify and bookmark any song. Videos match your song and cut on the beat. New covers made from real photos. Ten new moving skins, better fireworks, a cleaner side list, and Mirror ink that fades faster.",
- "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.10.0.zip"
+ "version": "1.11.0",
+ "notes": "Be the DJ on Discord. Afterglow joins your voice channel as your own bot and plays your music to everyone there. People can send in their own songs with /play, react and vote to skip.",
+ "url": "https://raw.githubusercontent.com/vizionxyz/afterglow/main/Afterglow-Update-1.11.0.zip"
 }

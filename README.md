@@ -15,6 +15,7 @@ Afterglow is a free music player for Windows. It plays your own files, your Spot
 - **Discover.** Choose a few artists and get songs, albums, new releases and artists close to them, with a new mix every Monday. Every album, song and artist has its own page, and songs play through Spotify.
 - **Galaxy.** Your songs become stars, grouped by how they feel. Click one and drift through songs that mix well with it.
 - **Listening parties.** Send a link and friends hear your songs at the same moment, in Afterglow or in the browser on their phone.
+- **Discord DJ.** Afterglow joins your voice channel as your own bot and plays your music to everyone there. Friends send in their songs with `/play` and vote to skip.
 - **Covers.** Songs without a picture get one made from real photos, in nine styles to pick from.
 - **Clips.** Record a tall, square or wide video that looks like the app, ready to post.
 - **Lyrics.** Timed lyrics from online, or written by listening to your own files on your PC. Fix any word or time and it stays fixed.
